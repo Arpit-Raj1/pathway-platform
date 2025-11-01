@@ -112,9 +112,9 @@ class FinnhubRealtimeClient:
                 ).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
 
                 logger.info(
-                    f"[{symbol}] Price: ${price:>8} | Time: {timestamp} | Data: {data}"
+                    f"[{symbol}] Price: ${price:>8} | Time: {timestamp} | Data: {latest_trade}"
                 )    
-                self.producer.send(self.config['kafka']['stocks_topic'], value=data)
+                self.producer.send(self.config['kafka']['stocks_topic'], value=latest_trade)
 
         elif msg_type == "ping":
             logger.debug("Ping received from server")
