@@ -1,4 +1,4 @@
 stocks_to_monitor: ["BINANCE:BTCUSDT", "BINANCE:ETHUSDT"]
 kafka:
-  broker: "http://localhost:9092"
+  broker: "http://kafka:9092"
   stocks_topic: "stock_data"

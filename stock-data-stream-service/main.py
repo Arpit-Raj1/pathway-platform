@@ -2,6 +2,7 @@ import asyncio
 import logging
 import json
 import yaml
+import os
 from client.finnhub_client import FinnhubRealtimeClient
 from kafka import KafkaProducer
 
@@ -14,7 +15,9 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-producer = KafkaProducer(bootstrap_servers=config['kafka']['broker'], value_serializer=lambda v: json.dumps(v).encode('utf-8'))
+producer = KafkaProducer(bootstrap_servers=os.environ.get('KAFKA_BROKER'),value_serializer=lambda v: json.dumps(v).encode('utf-8'))
+
+logger.info(f"Kafka broker: {os.environ.get('KAFKA_BROKER')}")
 
 async def stream_updates():
     client = FinnhubRealtimeClient(producer, config)
