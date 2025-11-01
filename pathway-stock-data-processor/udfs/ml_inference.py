@@ -1,0 +1,14 @@
+import pathway as pw
+import logging
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(message)s"
+)
+logger = logging.getLogger(__name__)
+
+@pw.udf
+def run_ml_inference(symbol: str, avg_price: float,  count: int) -> int:
+    """Run ML model inference on grouped stock data for each symbol"""
+    logger.info("Running Model")
+    return 0
