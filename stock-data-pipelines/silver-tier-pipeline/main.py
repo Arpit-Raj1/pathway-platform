@@ -1,0 +1,59 @@
+import os
+import yaml
+import pathway as pw
+import logging
+from schemas.stock_schema import StockSchema
+from udfs.ml_inference import run_ml_inference
+
+with open('config.yaml', 'r') as file:
+    config = yaml.safe_load(file)
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(message)s"
+)
+logger = logging.getLogger(__name__)
+
+rdkafka_settings = {
+    "bootstrap.servers": os.environ.get('KAFKA_BROKER','http://localhost:9092'),
+    "security.protocol": "plaintext",
+    "group.id": "stock-processor-group",
+    "session.timeout.ms": "6000",
+}
+
+raw_stocks = pw.io.kafka.read(
+    rdkafka_settings,
+    topic=config['kafka']['processed_stock_topic'],
+    format="json",
+    schema=StockSchema,
+    autocommit_duration_ms=1000
+)
+
+grouped_stocks = raw_stocks.groupby(raw_stocks.s).reduce(
+    symbol=raw_stocks.s,
+    total_volume=pw.reducers.sum(raw_stocks.v),
+    avg_price=pw.reducers.avg(raw_stocks.p),
+    count=pw.reducers.count()
+)
+
+enriched_grouped = grouped_stocks.with_columns(
+    ml_prediction=run_ml_inference(
+        pw.this.symbol,
+        pw.this.avg_price,
+        pw.this.count
+    ) 
+)
+
+pw.debug.compute_and_print_update_stream(
+    enriched_grouped,
+    include_id=False
+)
+
+pw.io.kafka.write(
+    grouped_stocks,
+    rdkafka_settings,
+    topic_name="grouped_stocks",
+    format="json"
+)
+
+pw.run()

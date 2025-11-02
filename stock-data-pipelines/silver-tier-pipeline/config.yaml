@@ -1,0 +1,2 @@
+kafka:
+  processed_stock_topic: "processed_stock_data"

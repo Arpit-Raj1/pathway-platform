@@ -1,9 +1,11 @@
 import os
 import pathway as pw
 import logging
+import yaml
 from schemas.stock_schema import StockSchema
-from udfs.ml_inference import run_ml_inference
 
+with open('config.yaml', 'r') as file:
+    config = yaml.safe_load(file)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -20,36 +22,24 @@ rdkafka_settings = {
 
 raw_stocks = pw.io.kafka.read(
     rdkafka_settings,
-    topic="stock_data",
+    topic=config['kafka']['raw_stock_topic'],
     format="json",
     schema=StockSchema,
     autocommit_duration_ms=1000
 )
 
-grouped_stocks = raw_stocks.groupby(raw_stocks.s).reduce(
-    symbol=raw_stocks.s,
-    total_volume=pw.reducers.sum(raw_stocks.v),
-    avg_price=pw.reducers.avg(raw_stocks.p),
-    count=pw.reducers.count()
-)
+# TODO: write raw stocks to bucket
 
-enriched_grouped = grouped_stocks.with_columns(
-    ml_prediction=run_ml_inference(
-        pw.this.symbol,
-        pw.this.avg_price,
-        pw.this.count
-    ) 
-)
-
-pw.debug.compute_and_print_update_stream(
-    enriched_grouped,
-    include_id=False
-)
+# stocks = raw_stocks.groupby(raw_stocks.s).reduce(
+#     symbol=raw_stocks.s,
+#     volume=raw_stocks.v,
+#     price=raw_stocks.p,
+# )
 
 pw.io.kafka.write(
-    grouped_stocks,
+    raw_stocks,
     rdkafka_settings,
-    topic_name="grouped_stocks",
+    topic_name=config['kafka']['processed_stock_topic'],
     format="json"
 )
 
