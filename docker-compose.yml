@@ -42,7 +42,8 @@ services:
       ZOOKEEPER_INIT_LIMIT: 5
 
   stock-streaming-service:
-    image: stock-stream:latest
+    # image: stock-stream:latest
+    build: ./stock-data-stream-service
     networks:
       - kafka-network
     depends_on:
@@ -52,7 +53,8 @@ services:
       KAFKA_BROKER: kafka:9092
 
   pathway-stock-service:
-    image: pathway-stock-processor:latest
+    # image: pathway-stock-processor:latest
+    build: ./pathway-stock-data-processor
     networks:
       - kafka-network
     depends_on:
