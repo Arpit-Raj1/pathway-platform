@@ -50,6 +50,7 @@ services:
         condition: service_healthy
     environment:
       KAFKA_BROKER: kafka:9092
+      FINNHUB_API_KEY: ${FINNHUB_API_KEY}
 
   bronze-tier-pipeline:
     build: ./stock-data-pipelines/bronze-tier-pipeline/
