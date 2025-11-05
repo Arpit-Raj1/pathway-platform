@@ -1,0 +1,21 @@
+kafka:
+  broker: "kafka:9092"
+  raw_topic: "raw_gdelt_events"
+  processed_topic: "processed_gdelt_events"
+  enriched_topic: "enriched_gdelt_events"
+  group_id: "gdelt-processor-group"
+
+gdelt:
+  # GDELT 2.0 updates every 15 minutes
+  base_url: "http://data.gdeltproject.org/gdeltv2"
+  update_url: "http://data.gdeltproject.org/gdeltv2/lastupdate.txt"
+  poll_interval: 900  # 15 minutes in seconds
+  
+  # Data types to fetch
+  fetch_events: true
+  fetch_mentions: false
+  fetch_gkg: false
+
+pipeline:
+  autocommit_duration_ms: 1000
+  session_timeout_ms: 6000
