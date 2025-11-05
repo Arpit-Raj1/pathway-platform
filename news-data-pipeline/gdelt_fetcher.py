@@ -121,6 +121,19 @@ class GDELTFetcher:
                 'DATEADDED', 'SOURCEURL'
             ]
             
+            # Define field types for proper conversion
+            int_fields = {
+                'GLOBALEVENTID', 'SQLDATE', 'MonthYear', 'Year', 'IsRootEvent',
+                'QuadClass', 'NumMentions', 'NumSources', 'NumArticles',
+                'Actor1Geo_Type', 'Actor2Geo_Type', 'ActionGeo_Type', 'DATEADDED'
+            }
+            float_fields = {
+                'FractionDate', 'GoldsteinScale', 'AvgTone',
+                'Actor1Geo_Lat', 'Actor1Geo_Long',
+                'Actor2Geo_Lat', 'Actor2Geo_Long',
+                'ActionGeo_Lat', 'ActionGeo_Long'
+            }
+            
             for line in lines:
                 if not line.strip():
                     continue
@@ -130,12 +143,27 @@ class GDELTFetcher:
                     logger.warning(f"Skipping malformed line with {len(fields)} fields")
                     continue
                 
-                # Create event dictionary
+                # Create event dictionary with proper type conversion
                 event = {}
                 for i, field_name in enumerate(field_names):
                     value = fields[i].strip() if fields[i] else None
+                    
                     # Convert empty strings to None
-                    event[field_name] = value if value else None
+                    if not value:
+                        event[field_name] = None
+                    # Convert to appropriate type
+                    elif field_name in int_fields:
+                        try:
+                            event[field_name] = int(value)
+                        except (ValueError, TypeError):
+                            event[field_name] = None
+                    elif field_name in float_fields:
+                        try:
+                            event[field_name] = float(value)
+                        except (ValueError, TypeError):
+                            event[field_name] = None
+                    else:
+                        event[field_name] = value
                 
                 events.append(event)
             
