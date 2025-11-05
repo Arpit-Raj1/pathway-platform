@@ -1,0 +1,56 @@
+version: '3.8'
+
+services:
+  kafka:
+    image: confluentinc/cp-kafka:8.1.0
+    container_name: kafka
+    ports:
+      - '9092:9092'
+    environment:
+      KAFKA_KRAFT_MODE: 'true'
+      CLUSTER_ID: 'my-cluster-id'
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: 'broker,controller'
+      KAFKA_CONTROLLER_QUORUM_VOTERS: '1@kafka:9093'
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_LISTENERS: 'PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093'
+      KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:9092'
+      KAFKA_INTER_BROKER_LISTENER_NAME: 'PLAINTEXT'
+      KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER'
+      KAFKA_LOG_DIRS: '/tmp/kraft-combined-logs'
+      # Auto-create topics on first use
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
+      KAFKA_NUM_PARTITIONS: 3
+    volumes:
+      - kafka-kraft:/var/lib/kafka/data
+    healthcheck:
+      test: ['CMD-SHELL', 'kafka-broker-api-versions --bootstrap-server localhost:9092 || exit 1']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  app:
+    build: .
+    environment:
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-GEMINI_API_KEY_PLACEHOLDER}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
+      - KAFKA_BROKER=kafka:9092
+      - RAW_POST_TOPIC=${RAW_POST_TOPIC:-raw_reddit_posts}
+      - RAW_COMMENT_TOPIC=${RAW_COMMENT_TOPIC:-raw_reddit_comments}
+      - STARTING_METADATA_TOPIC=${STARTING_METADATA_TOPIC:-starting_metadata}
+      - APP_LOG_TOPIC=${APP_LOG_TOPIC:-reddit_data}
+      - CLEANED_POST_TOPIC=${CLEANED_POST_TOPIC:-cleaned_reddit_posts}
+      - CLEANED_COMMENT_TOPIC=${CLEANED_COMMENT_TOPIC:-cleaned_reddit_comments}
+      - AGGREGATED_COMPANY_DATA_TOPIC=${AGGREGATED_COMPANY_DATA_TOPIC:-aggregated_company_data}
+    ports:
+      - '5000:5000'
+    volumes:
+      - ./:/app:cached,z
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  kafka-kraft:

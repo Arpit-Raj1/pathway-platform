@@ -23,13 +23,20 @@ reddit = praw.Reddit(
 
 # Gemini API Configuration
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "GEMINI_API_KEY_PLACEHOLDER")
-MODEL = "gemini-2.5-flash"
+MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 
-# Kafka Configuration
-KAFKA_BROKER = "localhost:9092"
-KAFKA_TOPIC = "reddit_data"
+# Kafka Settings
+KAFKA_BROKER = os.getenv("KAFKA_BROKER", "localhost:9092")
 
-# Initialize Kafka Producer
+# Pathway pipeline topics (IMPORTANT)
+RAW_POST_TOPIC = os.getenv("RAW_POST_TOPIC", "raw_reddit_posts")
+RAW_COMMENT_TOPIC = os.getenv("RAW_COMMENT_TOPIC", "raw_reddit_comments")
+STARTING_METADATA_TOPIC = os.getenv("STARTING_METADATA_TOPIC", "starting_metadata")
+
+# For small logs only (not used by Pathway)
+APP_LOG_TOPIC = os.getenv("APP_LOG_TOPIC", "reddit_data")
+
+# Kafka Producer
 producer = Producer(
     {
         "bootstrap.servers": KAFKA_BROKER,
@@ -39,14 +46,9 @@ producer = Producer(
 
 
 def log_fetch_params(mode, data):
-    """
-    Log fetched data to a JSON file
-    Appends to existing data or creates new file
-    """
+    """Save results to local file for debugging"""
     filename = "reddit_results.json"
-
     try:
-        # Try to read existing data
         if os.path.exists(filename):
             with open(filename, "r") as f:
                 try:
@@ -58,99 +60,99 @@ def log_fetch_params(mode, data):
         else:
             existing_data = []
 
-        # Append new data
         data["fetch_mode"] = mode
         existing_data.append(data)
 
-        # Write back to file
         with open(filename, "w") as f:
             json.dump(existing_data, f, indent=4)
-
-        print(f"Logged data for {data.get('company')} to {filename}")
-
     except Exception as e:
-        print(f"Error logging data: {str(e)}")
+        print("Error logging:", e)
 
 
-def fetch_reddit_data(company_name, subreddit_list=None, limit=2, time_filter="week"):
-    """
-    Fetch Reddit data for a specific company
 
-    Args:
-        company_name: Name of the company to search for
-        subreddit_list: List of subreddits to search in (None for all)
-        limit: Number of posts to fetch
-        time_filter: Time filter (hour, day, week, month, year, all)
-    """
+# FETCH REDDIT DATA (correct topics)
+def fetch_reddit_data(company_name, main_company, subreddit_list=None, limit=2, time_filter="week"):
     results = {
         "company": company_name,
+        "main_company": main_company,
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "posts": [],
         "comments": [],
     }
 
-    try:
-        # Default subreddits if none specified
-        if subreddit_list is None:
-            subreddit_list = [
-                "stocks",
-                "investing",
-                "wallstreetbets",
-                "technology",
-                "business",
-            ]
+    if subreddit_list is None:
+        subreddit_list = [
+            "StockMarket",
+            "pennystocks",
+            "ValueInvesting",
+            "SecurityAnalysis",
+            "Options",
+            "Daytrading",
+            "personalfinance",
+            "financialindependence",
+            "Bogleheads",
+            "dividends",
+            "business_ideas",
+            "startups",
+            "Economics",
+            "stocks",
+            "investing",
+            "wallstreetbets",
+            "technology",
+            "business",
+        ]
 
-        for subreddit_name in subreddit_list:
-            try:
-                subreddit = reddit.subreddit(subreddit_name)
+    for subreddit_name in subreddit_list:
+        try:
+            subreddit = reddit.subreddit(subreddit_name)
 
-                # Search for posts mentioning the company
-                for submission in subreddit.search(
-                    company_name, limit=limit, time_filter=time_filter
-                ):
-                    post_data = {
-                        "id": submission.id,
-                        "title": submission.title,
-                        "author": str(submission.author),
-                        "score": submission.score,
-                        "upvote_ratio": submission.upvote_ratio,
-                        "num_comments": submission.num_comments,
-                        "created_utc": datetime.fromtimestamp(
-                            submission.created_utc
-                        ).isoformat(),
-                        "url": submission.url,
-                        "selftext": submission.selftext,
-                        "subreddit": subreddit_name,
-                        "permalink": f"https://reddit.com{submission.permalink}",
+            for submission in subreddit.search(company_name, limit=limit, time_filter=time_filter):
+
+                post_data = {
+                    "main_company": main_company,
+                    "company": company_name,
+                    "post_id": submission.id,
+                    "title": submission.title,
+                    "score": submission.score,
+                    "upvote_ratio": submission.upvote_ratio,
+                    "num_comments": submission.num_comments,
+                    "created_utc": datetime.fromtimestamp(submission.created_utc).isoformat(),
+                    "selftext": submission.selftext,
+                }
+
+                # Send to Pathway raw post topic
+                producer.produce(RAW_POST_TOPIC, json.dumps(post_data).encode("utf-8"))
+
+                results["posts"].append(post_data)
+
+                submission.comments.replace_more(limit=0)
+                for comment in submission.comments[:5]:
+
+                    comment_data = {
+                        "main_company": main_company,
+                        "company": company_name,
+                        "post_id": submission.id,
+                        "comment_id": comment.id,
+                        "body": comment.body,
+                        "score": comment.score,
+                        "created_utc": datetime.fromtimestamp(comment.created_utc).isoformat(),
                     }
-                    results["posts"].append(post_data)
 
-                    # Fetch top comments
-                    submission.comments.replace_more(limit=0)
-                    for comment in submission.comments[:5]:  # Top 5 comments
-                        comment_data = {
-                            "post_id": submission.id,
-                            "comment_id": comment.id,
-                            "author": str(comment.author),
-                            "body": comment.body,
-                            "score": comment.score,
-                            "created_utc": datetime.fromtimestamp(
-                                comment.created_utc
-                            ).isoformat(),
-                            "subreddit": subreddit_name,
-                        }
-                        results["comments"].append(comment_data)
+                    # Send raw comment to correct topic
+                    producer.produce(RAW_COMMENT_TOPIC, json.dumps(comment_data).encode("utf-8"))
 
-            except Exception as e:
-                print(f"Error fetching from r/{subreddit_name}: {str(e)}")
-                continue
+                    results["comments"].append(comment_data)
 
-        return results
+        except Exception as e:
+            print(f"Error in subreddit {subreddit_name}: {e}")
+            continue
 
-    except Exception as e:
-        print(f"Error fetching Reddit data: {str(e)}")
-        return {"error": str(e), "company": company_name, "posts": [], "comments": []}
+    producer.flush()
+    return results
 
+
+
+# FETCH WITH COMPETITORS (correct topics)
 
 def fetch_with_competitors(
     company_name,
@@ -160,20 +162,6 @@ def fetch_with_competitors(
     max_competitors=5,
     include_original=True,
 ):
-    """
-    Fetch Reddit data for a company and its competitors
-
-    Args:
-        company_name: Main company to search for
-        subreddit_list: List of subreddits to search in
-        limit: Number of posts per company
-        time_filter: Time filter for posts
-        max_competitors: Maximum number of competitors to include
-        include_original: Whether to include the original company in results
-
-    Returns:
-        Dictionary containing aggregated results
-    """
     all_results = {
         "main_company": company_name,
         "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -183,302 +171,123 @@ def fetch_with_competitors(
         "company_data": [],
     }
 
-    # Get competitors from Gemini
-    print(f"\n=== Getting competitors for {company_name} ===")
     competitors = get_competitors_from_gemini(
         company_name, max_competitors, MODEL=MODEL, API_KEY=GEMINI_API_KEY
     )
 
-    # Build list of companies to fetch
-    companies_to_fetch = []
-    if include_original:
-        companies_to_fetch.append(company_name)
+    companies_to_fetch = [company_name] if include_original else []
     companies_to_fetch.extend(competitors)
 
     all_results["companies_analyzed"] = companies_to_fetch
 
-    # Fetch data for each company
     for idx, company in enumerate(companies_to_fetch, 1):
-        print(f"\n[{idx}/{len(companies_to_fetch)}] Fetching data for: {company}")
+        print(f"Fetching [{idx}/{len(companies_to_fetch)}]: {company}")
 
-        company_results = fetch_reddit_data(company, subreddit_list, limit, time_filter)
+        company_results = fetch_reddit_data(company, company_name, subreddit_list, limit, time_filter)
 
-        # Add to aggregated results
         all_results["company_data"].append(company_results)
-        all_results["total_posts"] += len(company_results.get("posts", []))
-        all_results["total_comments"] += len(company_results.get("comments", []))
+        all_results["total_posts"] += len(company_results["posts"])
+        all_results["total_comments"] += len(company_results["comments"])
 
-        print(
-            f"  ✓ Found {len(company_results.get('posts', []))} posts and {len(company_results.get('comments', []))} comments"
-        )
+        time.sleep(1)
 
-        # Small delay to avoid rate limiting
-        if idx < len(companies_to_fetch):
-            time.sleep(2)
+    # Send starting metadata to correct topic
+    starting_meta = {
+        "main_company": company_name,
+        "timestamp": all_results["timestamp"],
+        "companies_analyzed": companies_to_fetch,
+        "total_posts": all_results["total_posts"],
+        "total_comments": all_results["total_comments"],
+    }
 
-    print(
-        f"\n=== Completed! Total: {all_results['total_posts']} posts, {all_results['total_comments']} comments ==="
-    )
+    producer.produce(STARTING_METADATA_TOPIC, json.dumps(starting_meta).encode("utf-8"))
+    producer.flush()
 
     return all_results
 
 
+
+# OPTIONAL LOGGING TOPIC
+
 def send_to_kafka(data):
-    """Send data to Kafka topic"""
     try:
-        log_fetch_params("ASYNC", data)
-
-        # Serialize data to JSON
         json_data = json.dumps(data).encode("utf-8")
-
-        # Send message
-        producer.produce(KAFKA_TOPIC, value=json_data)
-        producer.flush()  # Ensure message is sent
-
-        print(f"Data sent to Kafka topic: {KAFKA_TOPIC}")
-
+        producer.produce(APP_LOG_TOPIC, value=json_data)
+        producer.flush()
     except Exception as e:
-        print(f"Failed to send data to Kafka: {str(e)}")
+        print("Kafka send error:", e)
 
 
+# KAFKA CONSUMER FOR LOGS
 def consume_from_kafka():
-    """Kafka consumer to read data from topic"""
     consumer = Consumer(
         {
             "bootstrap.servers": KAFKA_BROKER,
-            "group.id": "reddit-consumer-group",
+            "group.id": "reddit-consumer",
             "auto.offset.reset": "earliest",
             "enable.auto.commit": True,
         }
     )
+    consumer.subscribe([APP_LOG_TOPIC])
 
-    consumer.subscribe([KAFKA_TOPIC])
-    print(f"Kafka Consumer started, listening to topic: {KAFKA_TOPIC}")
+    print("Kafka Consumer listening...")
 
-    try:
-        while True:
-            msg = consumer.poll(1.0)  # Timeout of 1 second
+    while True:
+        msg = consumer.poll(1)
+        if msg is None:
+            continue
+        if msg.error():
+            continue
 
-            if msg is None:
-                continue
-            if msg.error():
-                if msg.error().code() == KafkaError._PARTITION_EOF:
-                    continue
-                else:
-                    print(f"Consumer error: {msg.error()}")
-                    break
-
-            # Deserialize message
-            try:
-                data = json.loads(msg.value().decode("utf-8"))
-                print(f"\n--- Received from Kafka ---")
-                print(f"Company: {data.get('company') or data.get('main_company')}")
-
-                if "company_data" in data:
-                    # Multi-company data
-                    print(
-                        f"Companies analyzed: {len(data.get('companies_analyzed', []))}"
-                    )
-                    print(f"Total Posts: {data.get('total_posts', 0)}")
-                    print(f"Total Comments: {data.get('total_comments', 0)}")
-                else:
-                    # Single company data
-                    print(f"Posts: {len(data.get('posts', []))}")
-                    print(f"Comments: {len(data.get('comments', []))}")
-
-                print(f"Timestamp: {data.get('timestamp')}")
-
-            except json.JSONDecodeError as e:
-                print(f"Failed to decode message: {e}")
-
-    except KeyboardInterrupt:
-        pass
-    finally:
-        consumer.close()
+        try:
+            data = json.loads(msg.value().decode("utf-8"))
+            print("Kafka Log:", data)
+        except:
+            pass
 
 
-# Flask Routes
+# FLASK ROUTES
 @app.route("/fetch", methods=["POST"])
 def fetch_company_data():
-    """
-    Endpoint to fetch Reddit data for a company
+    data = request.get_json()
+    if not data or "company" not in data:
+        return jsonify({"error": "Company name required"}), 400
 
-    Request body:
-    {
-        "company": "Tesla",
-        "subreddits": ["stocks", "investing"],  // optional
-        "limit": 50,  // optional, default 100
-        "time_filter": "week"  // optional, default "week"
-    }
-    """
-    try:
-        data = request.get_json()
+    company = data["company"]
 
-        if not data or "company" not in data:
-            return jsonify({"error": "Company name is required"}), 400
+    def bg():
+        results = fetch_reddit_data(company, company)
+        send_to_kafka(results)
 
-        company = data["company"]
-        subreddits = data.get("subreddits", None)
-        limit = data.get("limit", 2)
-        time_filter = data.get("time_filter", "week")
+    threading.Thread(target=bg).start()
 
-        # Fetch data in background thread
-        def fetch_and_send():
-            results = fetch_reddit_data(company, subreddits, limit, time_filter)
-            send_to_kafka(results)
-
-        thread = threading.Thread(target=fetch_and_send)
-        thread.start()
-
-        return (
-            jsonify(
-                {
-                    "status": "success",
-                    "message": f"Fetching Reddit data for {company}",
-                    "kafka_topic": KAFKA_TOPIC,
-                }
-            ),
-            202,
-        )
-
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    return jsonify({"status": "started"}), 202
 
 
 @app.route("/fetch-with-competitors", methods=["POST"])
 def fetch_with_competitors_endpoint():
-    """
-    Endpoint to fetch Reddit data for a company AND its competitors
+    data = request.get_json()
+    if not data or "company" not in data:
+        return jsonify({"error": "Company name required"}), 400
 
-    Request body:
-    {
-        "company": "Tesla",
-        "subreddits": ["stocks", "investing"],  // optional
-        "limit": 50,  // optional, default 100
-        "time_filter": "week",  // optional, default "week"
-        "max_competitors": 5,  // optional, default 5
-        "include_original": true  // optional, default true
-    }
-    """
-    try:
-        data = request.get_json()
+    company = data["company"]
 
-        if not data or "company" not in data:
-            return jsonify({"error": "Company name is required"}), 400
+    def bg():
+        results = fetch_with_competitors(company)
+        send_to_kafka(results)
 
-        company = data["company"]
-        subreddits = data.get("subreddits", None)
-        limit = data.get("limit", 100)
-        time_filter = data.get("time_filter", "week")
-        max_competitors = data.get("max_competitors", 5)
-        include_original = data.get("include_original", True)
+    threading.Thread(target=bg).start()
 
-        # Fetch data in background thread
-        def fetch_and_send():
-            results = fetch_with_competitors(
-                company,
-                subreddits,
-                limit,
-                time_filter,
-                max_competitors,
-                include_original,
-            )
-            send_to_kafka(results)
-
-        thread = threading.Thread(target=fetch_and_send)
-        thread.start()
-
-        return (
-            jsonify(
-                {
-                    "status": "success",
-                    "message": f"Fetching Reddit data for {company} and competitors",
-                    "kafka_topic": KAFKA_TOPIC,
-                }
-            ),
-            202,
-        )
-
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
-@app.route("/fetch-sync", methods=["POST"])
-def fetch_company_data_sync():
-    """
-    Synchronous endpoint to fetch Reddit data
-    Returns the data directly instead of sending to Kafka
-    """
-    try:
-        data = request.get_json()
-
-        if not data or "company" not in data:
-            return jsonify({"error": "Company name is required"}), 400
-
-        company = data["company"]
-        subreddits = data.get("subreddits", None)
-        limit = data.get("limit", 100)
-        time_filter = data.get("time_filter", "week")
-
-        results = fetch_reddit_data(company, subreddits, limit, time_filter)
-        log_fetch_params("SYNC", results)
-
-        return jsonify({"status": "success", "data": results}), 200
-
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
-@app.route("/fetch-with-competitors-sync", methods=["POST"])
-def fetch_with_competitors_sync_endpoint():
-    """
-    Synchronous endpoint to fetch Reddit data for company and competitors
-    Returns all data directly
-    """
-    try:
-        data = request.get_json()
-
-        if not data or "company" not in data:
-            return jsonify({"error": "Company name is required"}), 400
-
-        company = data["company"]
-        subreddits = data.get("subreddits", None)
-        limit = data.get("limit", 100)
-        time_filter = data.get("time_filter", "week")
-        max_competitors = data.get("max_competitors", 5)
-        include_original = data.get("include_original", True)
-
-        results = fetch_with_competitors(
-            company, subreddits, limit, time_filter, max_competitors, include_original
-        )
-        log_fetch_params("SYNC_WITH_COMPETITORS", results)
-
-        return jsonify({"status": "success", "data": results}), 200
-
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    return jsonify({"status": "started"}), 202
 
 
 @app.route("/health", methods=["GET"])
-def health_check():
-    """Health check endpoint"""
-    return (
-        jsonify(
-            {
-                "status": "healthy",
-                "kafka_broker": KAFKA_BROKER,
-                "kafka_topic": KAFKA_TOPIC,
-            }
-        ),
-        200,
-    )
+def health():
+    return jsonify({"status": "healthy"}), 200
 
 
+# START SERVERS
 if __name__ == "__main__":
-    # Start Kafka consumer in separate thread
-    consumer_thread = threading.Thread(target=consume_from_kafka, daemon=True)
-    consumer_thread.start()
-
-    # Start Flask app
-    print("Starting Flask server...")
-    app.run(debug=True, host="0.0.0.0", port=5000, use_reloader=False)
+    threading.Thread(target=consume_from_kafka, daemon=True).start()
+    print("Starting Flask server on port 5000...")
+    app.run(host="0.0.0.0", port=5000, debug=True, use_reloader=False)
