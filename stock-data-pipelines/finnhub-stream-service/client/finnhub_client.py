@@ -1,5 +1,3 @@
-
-import asyncio
 import json
 import logging
 from datetime import datetime
@@ -18,16 +16,32 @@ load_dotenv()
 FINNHUB_API_KEY = os.getenv("FINNHUB_API_KEY", "NONE")
 FINNHUB_WS_URL = f"wss://ws.finnhub.io?token={FINNHUB_API_KEY}"
 
+# For deduplicating trades
+class DictObject:
+    def __init__(self, d):
+        for key, value in d.items():
+            setattr(self, key, value)
+
+    def __eq__(self, other):
+        if not isinstance(other, DictObject):
+            return NotImplemented
+        return self.__dict__ == other.__dict__
+
+    def __hash__(self):
+        # Hash based on sorted tuple of attribute items for consistency
+        return hash(tuple(sorted(self.__dict__.items())))
+
 
 class FinnhubRealtimeClient:
-
     def __init__(self, producer, config):
         self.websocket = None
         self.subscribed_symbols: Set[str] = set()
-        self.trade_data: Dict[str, Any] = {}
         self.running = False
         self.producer = producer
         self.config = config
+
+        # For deduplication
+        self.prev_unique_trades = set()
 
     async def connect(self) -> None:
         try:
@@ -99,31 +113,21 @@ class FinnhubRealtimeClient:
 
         if msg_type == "trade":
             trades = data.get("data", [])
-            symbol = data.get("s", "UNKNOWN")
 
-            if trades:
-                latest_trade = trades[-1]
-                self.trade_data[symbol] = latest_trade
+            deduped_trades = set([DictObject(trade) for trade in trades]) - self.prev_unique_trades
+            self.prev_unique_trades = deduped_trades
 
-                price = latest_trade.get("p", "N/A")
-                symbol = latest_trade.get("s", "N/A")
-                timestamp = datetime.fromtimestamp(
-                    latest_trade.get("t", 0) / 1000
-                ).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
+            logger.info(f'len_deduped_trades: {len(deduped_trades)}')
+            for trade in deduped_trades:
+                trade = trade.__dict__
+                self.producer.send(self.config['kafka']['stocks_topic'], value=trade)
 
                 logger.info(
-                    f"[{symbol}] Price: ${price:>8} | Time: {timestamp} | Data: {latest_trade}"
+                    f"[{trade['s']}] Price: ${trade['p']:>8} | Volume: {trade['v']} | Time: {trade['t']}"
                 )    
-                self.producer.send(self.config['kafka']['stocks_topic'], value=latest_trade)
 
         elif msg_type == "ping":
             logger.debug("Ping received from server")
 
         else:
             logger.debug(f"Received message type '{msg_type}': {data}")
-
-    def get_latest_trade(self, symbol: str) -> Dict[str, Any]:
-        return self.trade_data.get(symbol, {})
-
-    def get_all_trades(self) -> Dict[str, Dict[str, Any]]:
-        return self.trade_data.copy()
