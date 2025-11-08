@@ -1,45 +1,38 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
-echo "Waiting for Kafka to be ready..."
-MAX_RETRIES=30
-RETRY_COUNT=0
+echo "=== Starting Reddit Data Pipeline ==="
 
-# Simple TCP connection check to Kafka broker
-until timeout 1 bash -c "cat < /dev/null > /dev/tcp/${KAFKA_BROKER%:*}/${KAFKA_BROKER##*:}" 2>/dev/null; do
-  RETRY_COUNT=$((RETRY_COUNT+1))
-  if [ $RETRY_COUNT -ge $MAX_RETRIES ]; then
-    echo "ERROR: Kafka not available after $MAX_RETRIES attempts"
-    exit 1
-  fi
-  echo "Kafka not ready yet, waiting... (attempt $RETRY_COUNT/$MAX_RETRIES)"
-  sleep 1
-done
+# Allow overriding via environment
+export KAFKA_BROKER="${KAFKA_BROKER:-localhost:9092}"
+export GEMINI_API_KEY="${GEMINI_API_KEY:-GEMINI_API_KEY_PLACEHOLDER}"
+export GEMINI_MODEL="${GEMINI_MODEL:-gemini-2.5-flash}"
 
-echo "Kafka is ready!"
+# Optional Reddit credentials (if bronze_layer.py supports env-based config)
+export REDDIT_CLIENT_ID="${REDDIT_CLIENT_ID:-}"
+export REDDIT_CLIENT_SECRET="${REDDIT_CLIENT_SECRET:-}"
+export REDDIT_USER_AGENT="${REDDIT_USER_AGENT:-Calamity/0.1 by SplendidSurvivor}"
 
-# Create topics using Python script
-echo "Creating Kafka topics..."
-python create_topics.py
+# Launch bronze, silver, and gold as background processes (standalone, without compose)
 
-echo "Starting auxiliary scripts..."
-python aggregate_and_finalize.py &
-AGGREGATE_PID=$!
-python clean_reddit_comment.py &
-COMMENT_PID=$!
-python clean_reddit_post.py &
-POST_PID=$!
+echo "[1/3] Starting API (Flask)..."
+python3 app.py &
 
-echo "Background processes started (PIDs: $AGGREGATE_PID, $COMMENT_PID, $POST_PID)"
+sleep 2
 
-# Function to handle shutdown gracefully
-cleanup() {
-  echo "Shutting down gracefully..."
-  kill $AGGREGATE_PID $COMMENT_PID $POST_PID 2>/dev/null
-  exit 0
-}
 
-trap cleanup SIGTERM SIGINT
+sleep 2
 
-echo "Starting main app..."
-exec python app.py
+# Silver
+echo "[2/3] Running Silver Layer..."
+python3 silver_layer.py &
+
+sleep 2
+
+# Gold
+echo "[3/3] Running Gold Layer..."
+python3 gold_layer.py &
+
+wait -n
+
+echo "=== Pipeline launched successfully ==="

@@ -1,37 +1,30 @@
-FROM python:3.12.2-slim
+# Multi-stage build for smaller final image and reproducible builds
+FROM python:3.11-slim AS base
 
-# Install system dependencies required by some Python packages (librdkafka for confluent-kafka)
-RUN apt-get update \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-        build-essential \
-        gcc \
-        librdkafka-dev \
-        ca-certificates \
-        curl \
-    && rm -rf /var/lib/apt/lists/*
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
 
-# Create working directory
+# Set working directory
 WORKDIR /app
 
-# Copy requirements first for better caching
-COPY requirements.txt /app/requirements.txt
+# System dependencies for building wheels used by pathway/confluent-kafka
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc g++ \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 
-# Install Python deps
+# Install Python dependencies first to leverage layer caching
+COPY requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt
 
 # Copy application code
 COPY . /app
 
-# Make start.sh executable
-RUN chmod +x /app/start.sh
+# Ensure entry scripts are executable
+RUN chmod +x /app/start.sh || true
 
 # Expose Flask default port
 EXPOSE 5000
 
-# Default environment variables (can be overridden in docker-compose or at runtime)
-ENV FLASK_ENV=production \
-    GEMINI_API_KEY=GEMINI_API_KEY_PLACEHOLDER \
-    KAFKA_BROKER=kafka:9092
-
-# Use start.sh to run all services
-CMD ["bash", "/app/start.sh"]
+# Default command (overridden by docker-compose for specific services)
+CMD ["python", "app.py"]
