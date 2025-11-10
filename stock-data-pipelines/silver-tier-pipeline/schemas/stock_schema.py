@@ -6,5 +6,4 @@ class StockSchema(pw.Schema):
     p: float
     v: float
     t: int
-    c: Optional[str]
 

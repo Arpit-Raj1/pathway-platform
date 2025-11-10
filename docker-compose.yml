@@ -62,7 +62,7 @@ services:
     environment:
       KAFKA_BROKER: kafka:9092
 
-  bronze-tier-pipeline:
+  stock-bronze-tier-pipeline:
     build: ./stock-data-pipelines/bronze-tier-pipeline/
     networks:
       - kafka-network
@@ -72,7 +72,7 @@ services:
     environment:
       KAFKA_BROKER: kafka:9092
 
-  silver-tier-pipeline:
+  stock-silver-tier-pipeline:
     build: ./stock-data-pipelines/silver-tier-pipeline/
     networks:
       - kafka-network

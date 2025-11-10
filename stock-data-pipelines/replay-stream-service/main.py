@@ -28,14 +28,14 @@ async def stream_updates():
 
     for idx, row in df.iterrows():
         
-        datetime = parse_datetime(datetime_values[idx])
+        datetime = int(parse_datetime(datetime_values[idx]))
         for ticker in config['stocks_to_monitor']:
             close = row[('Close', ticker)]
             volume = row[('Volume', ticker)]
             msg = f"[{datetime}: {ticker}, {close}, {volume}]"
             key = ticker
             logger.info(f"Produced: {msg}")
-            producer.send(config['kafka']['stocks_topic'], value={"s":ticker,"p":close,"v":volume})
+            producer.send(config['kafka']['stocks_topic'], value={"s":ticker,"p":close,"v":volume, "t":datetime})
         await asyncio.sleep(0.5)  
 
 
