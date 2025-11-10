@@ -41,8 +41,19 @@ services:
       ZOOKEEPER_SYNC_LIMIT: 2
       ZOOKEEPER_INIT_LIMIT: 5
 
-  finnhub-stream-service:
-    build: ./stock-data-pipelines/finnhub-stream-service/
+  # finnhub-stream-service:
+  #   build: ./stock-data-pipelines/finnhub-stream-service/
+  #   networks:
+  #     - kafka-network
+  #   depends_on:
+  #     kafka:
+  #       condition: service_healthy
+  #   environment:
+  #     KAFKA_BROKER: kafka:9092
+  #     FINNHUB_API_KEY: ${FINNHUB_API_KEY}
+
+  replay-stream-service:
+    build: ./stock-data-pipelines/replay-stream-service/
     networks:
       - kafka-network
     depends_on:
@@ -50,7 +61,6 @@ services:
         condition: service_healthy
     environment:
       KAFKA_BROKER: kafka:9092
-      FINNHUB_API_KEY: ${FINNHUB_API_KEY}
 
   bronze-tier-pipeline:
     build: ./stock-data-pipelines/bronze-tier-pipeline/
