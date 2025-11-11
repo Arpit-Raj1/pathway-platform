@@ -10,5 +10,5 @@ logger = logging.getLogger(__name__)
 @pw.udf
 def run_ml_inference(symbol: str, avg_price: float,  count: int) -> int:
     """Run ML model inference on grouped stock data for each symbol"""
-    logger.info("Running Model")
+    logger.info(f"Running Model: symbol: {symbol} avg_price: {avg_price}")
     return 0

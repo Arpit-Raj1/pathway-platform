@@ -1,11 +1,8 @@
-import asyncio
-import logging
-import json
+import pandas as pd
+import pathway as pw
 import yaml
 import os
-import pandas as pd
-from utils.parse_datetime import parse_datetime
-from kafka import KafkaProducer
+import logging
 
 with open('config.yaml', 'r') as file:
     config = yaml.safe_load(file)
@@ -16,30 +13,70 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-producer = KafkaProducer(bootstrap_servers=os.environ.get('KAFKA_BROKER'),value_serializer=lambda v: json.dumps(v).encode('utf-8'))
+class StockSchema(pw.Schema):
+    datetime: int  
+    ticker: str
+    close: float
+    volume: int
+
+rdkafka_settings = {
+    "bootstrap.servers": os.environ.get('KAFKA_BROKER'),
+    "security.protocol": "plaintext",  
+}
 
 logger.info(f"Kafka broker: {os.environ.get('KAFKA_BROKER')}")
 
 csv_path = "data.csv"
+
 df = pd.read_csv(csv_path, header=[0, 1])
 datetime_values = df.iloc[:, 0]
 
-async def stream_updates():
+records = []
+for idx, row in df.iterrows():
+    datetime_str = datetime_values[idx]
+    from dateutil import parser
+    dt_obj = parser.parse(datetime_str)
+    unix_epoch = int(dt_obj.timestamp())
+    
+    for ticker in config['stocks_to_monitor']:
+        close = row[('Close', ticker)]
+        volume = row[('Volume', ticker)]
+        records.append({
+            'datetime': unix_epoch,
+            'ticker': ticker,
+            'close': close,
+            'volume': volume
+        })
 
-    for idx, row in df.iterrows():
-        
-        datetime = int(parse_datetime(datetime_values[idx]))
-        for ticker in config['stocks_to_monitor']:
-            close = row[('Close', ticker)]
-            volume = row[('Volume', ticker)]
-            msg = f"[{datetime}: {ticker}, {close}, {volume}]"
-            key = ticker
-            logger.info(f"Produced: {msg}")
-            producer.send(config['kafka']['stocks_topic'], value={"s":ticker,"p":close,"v":volume, "t":datetime})
-        await asyncio.sleep(0.5)  
+transformed_csv = "data_transformed.csv"
+transformed_df = pd.DataFrame(records)
+transformed_df.to_csv(transformed_csv, index=False)
 
+logger.info(f"Transformed CSV saved to {transformed_csv}")
 
+stock_stream = pw.demo.replay_csv_with_time(
+    path=transformed_csv,
+    schema=StockSchema,
+    time_column='datetime',
+    unit='s',  
+    autocommit_ms=100,
+    speedup=2  
+)
 
-if __name__ == "__main__":
-    asyncio.run(stream_updates())
+output_stream = stock_stream.select(
+    s=pw.this.ticker,
+    p=pw.this.close,
+    v=pw.this.volume,
+    t=pw.this.datetime
+)
 
+pw.io.kafka.write(
+    output_stream,
+    rdkafka_settings,
+    topic_name=config['kafka']['stocks_topic'],
+    format="json"
+)
+
+logger.info("Starting Pathway streaming pipeline...")
+
+pw.run()
