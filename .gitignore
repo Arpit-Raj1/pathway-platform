@@ -3,3 +3,8 @@
 **/*.pyc
 **/*.pyo
 **/*.log
+
+.DS_Store
+.vscode/
+.idea/
+.venv/
