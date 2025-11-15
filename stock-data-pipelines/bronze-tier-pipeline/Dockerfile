@@ -1,4 +1,4 @@
-FROM pathwaycom/pathway:latest
+FROM pathwaycom/pathway:slim-latest
 
 WORKDIR /app
 

@@ -1,4 +1,4 @@
-pathway>=0.13.0
+#pathway>=0.13.0
 confluent-kafka>=2.3.0
 kafka-python>=2.0.2
 requests>=2.31.0

@@ -1,4 +1,5 @@
-FROM python:3.11-slim AS base
+# FROM python:3.11-slim AS base
+FROM pathwaycom/pathway:slim-latest
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
@@ -7,10 +8,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 # System dependencies for building wheels used by pathway/confluent-kafka
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc g++ \
-    ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+# RUN apt-get update && apt-get install -y --no-install-recommends \
+#     gcc g++ \
+#     ca-certificates \
+#     && rm -rf /var/lib/apt/lists/*
 
 # Install Python dependencies first to leverage layer caching
 COPY requirements.txt /app/requirements.txt

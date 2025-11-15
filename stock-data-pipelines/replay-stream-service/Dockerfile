@@ -1,4 +1,4 @@
-FROM pathwaycom/pathway:latest
+FROM pathwaycom/pathway:slim-latest
 
 COPY requirements.txt ./
 RUN pip install -r requirements.txt
