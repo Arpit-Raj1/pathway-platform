@@ -1,36 +1,3 @@
-# GDELT News Data Pipeline
-
-A real-time news data streaming pipeline using GDELT as the data source and Pathway for stream processing.
-
-## Overview
-
-This pipeline fetches news events from GDELT (Global Database of Events, Language, and Tone) and processes them in real-time using Pathway. GDELT provides comprehensive coverage of global news events, updated every 15 minutes.
-
-## Architecture
-
-The pipeline consists of three main components:
-
-1. **GDELT Data Fetcher** - Polls GDELT every 15 minutes for new data and publishes to Kafka
-2. **Bronze Tier Pipeline** - Ingests raw GDELT data, validates, and publishes to processed topic
-3. **Silver Tier Pipeline** - Enriches data with sentiment analysis and aggregations
-
-## Data Flow
-
-```
-GDELT API (15min updates)
-    ↓
-Data Fetcher Service
-    ↓
-Kafka (raw_gdelt_events)
-    ↓
-Bronze Tier (Pathway)
-    ↓
-Kafka (processed_gdelt_events)
-    ↓
-Silver Tier (Pathway)
-    ↓
-Kafka (enriched_gdelt_events)
-````markdown
 # GDELT News Data Pipeline — Streaming Medallion Architecture
 
 This repository implements a real-time news streaming pipeline that ingests the GDELT 2.0 event feed and streams events through a three-tier medallion architecture (Bronze → Silver → Gold). It uses Pathway for stream processing, Kafka for durable transport, and Qdrant for vector storage and RAG usage.
