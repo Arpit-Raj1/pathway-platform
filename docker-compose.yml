@@ -192,6 +192,42 @@ services:
       - kafka-network
     restart: unless-stopped
 
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: qdrant
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - ./data/qdrant_storage:/qdrant/storage
+    networks:
+      - kafka-network
+    restart: unless-stopped
+
+  news-gold-pipeline:
+    build:
+      context: ./news-data-pipeline
+      dockerfile: Dockerfile
+    container_name: gdelt-gold-pipeline
+    depends_on:
+      kafka:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+    environment:
+      KAFKA_BROKER: kafka:9092
+      ENRICHED_GDELT_TOPIC: enriched_gdelt_events
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: 6333
+      QDRANT_COLLECTION: gdelt_news_events
+      GOLD_FILE: /data/gold_events.jsonl
+    command: python gold_pipeline.py
+    volumes:
+      - ./data:/data
+    networks:
+      - kafka-network
+    restart: unless-stopped
+
   playwright-service:
     build: firecrawl-webscraper/apps/playwright-service-ts
     environment:
