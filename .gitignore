@@ -8,3 +8,5 @@
 .vscode/
 .idea/
 .venv/
+
+data/

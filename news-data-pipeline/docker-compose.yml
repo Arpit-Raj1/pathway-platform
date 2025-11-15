@@ -103,6 +103,46 @@ services:
       - gdelt-network
     restart: unless-stopped
 
+  # Qdrant Vector Database
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: gdelt-qdrant
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    networks:
+      - gdelt-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:6333/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # Gold Tier - Vector embeddings for RAG
+  gold-pipeline:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gdelt-gold-pipeline
+    depends_on:
+      kafka:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+    environment:
+      KAFKA_BROKER: kafka:29092
+      ENRICHED_GDELT_TOPIC: enriched_gdelt_events
+      KAFKA_GROUP_ID: gdelt-gold-processor-group
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: 6333
+    command: python gold_pipeline.py
+    networks:
+      - gdelt-network
+    restart: unless-stopped
+
 networks:
   gdelt-network:
     driver: bridge
@@ -110,3 +150,4 @@ networks:
 volumes:
   kafka-data:
   zookeeper-data:
+  qdrant-data:
