@@ -1,160 +1,189 @@
-# GDELT News Data Pipeline
+# GDELT News Data Pipeline — Streaming Medallion Architecture
 
-A real-time news data streaming pipeline using GDELT as the data source and Pathway for stream processing.
+This repository implements a real-time news streaming pipeline that ingests the GDELT 2.0 event feed and streams events through a three-tier medallion architecture (Bronze → Silver → Gold). It uses Pathway for stream processing, Kafka for durable transport, and Qdrant for vector storage and RAG usage.
 
-## Overview
+---
 
-This pipeline fetches news events from GDELT (Global Database of Events, Language, and Tone) and processes them in real-time using Pathway. GDELT provides comprehensive coverage of global news events, updated every 15 minutes.
+## 🚀 Quick start
 
-## Architecture
+Prerequisites: Docker + Docker Compose (or local Kafka), Python 3.12+
 
-The pipeline consists of three main components:
-
-1. **GDELT Data Fetcher** - Polls GDELT every 15 minutes for new data and publishes to Kafka
-2. **Bronze Tier Pipeline** - Ingests raw GDELT data, validates, and publishes to processed topic
-3. **Silver Tier Pipeline** - Enriches data with sentiment analysis and aggregations
-
-## Data Flow
-
-```
-GDELT API (15min updates)
-    ↓
-Data Fetcher Service
-    ↓
-Kafka (raw_gdelt_events)
-    ↓
-Bronze Tier (Pathway)
-    ↓
-Kafka (processed_gdelt_events)
-    ↓
-Silver Tier (Pathway)
-    ↓
-Kafka (enriched_gdelt_events)
-```
-
-## GDELT Data Fields
-
-The pipeline processes GDELT 2.0 Event Database with fields including:
-- Event ID and Date
-- Actor codes and names (Actor1, Actor2)
-- Event type (CAMEO taxonomy)
-- Geographic information (country, coordinates)
-- Tone (sentiment score)
-- Number of mentions and sources
-- URLs of source articles
-
-## Setup
-
-### Prerequisites
-
-- Docker and Docker Compose
-- Python 3.12+
-- Kafka cluster (or use docker-compose)
-
-### Environment Variables
-
-Create a `.env` file:
-
+1) Launch the full stack (Kafka, Qdrant, pipeline services):
 ```bash
-KAFKA_BROKER=localhost:9092
-RAW_GDELT_TOPIC=raw_gdelt_events
-PROCESSED_GDELT_TOPIC=processed_gdelt_events
-ENRICHED_GDELT_TOPIC=enriched_gdelt_events
-GDELT_POLL_INTERVAL=900  # 15 minutes in seconds
-```
-
-### Running with Docker Compose
-
-```bash
+cd news-data-pipeline
 docker-compose up -d
 ```
 
-### Running Locally
-
-1. Install dependencies:
+2) Check service health and logs:
 ```bash
-pip install -r requirements.txt
+./health_check.sh
+docker-compose logs -f gdelt-fetcher
+docker-compose logs -f gdelt-bronze-pipeline
+docker-compose logs -f gdelt-silver-pipeline
+docker-compose logs -f gdelt-gold-pipeline
 ```
 
-2. Run the data fetcher:
+3) Run the monitor or test scripts as needed:
 ```bash
-python gdelt_fetcher.py
+python monitor.py
+python test_pipeline.py
 ```
 
-3. Run the bronze tier pipeline:
+> Tip: Wait up to 15 minutes for initial GDELT updates to appear in the pipeline.
+
+---
+
+## System overview
+
+High-level data flow (continuous streaming):
+
+```
+GDELT API (every 15 min) -> gdelt_fetcher.py -> Kafka: raw_gdelt_events
+    -> Bronze (bronze_pipeline.py) -> Kafka: processed_gdelt_events
+    -> Silver (silver_pipeline.py, Firecrawl) -> Kafka: enriched_gdelt_events
+    -> Gold (gold_pipeline.py) -> Qdrant vector store (RAG)
+```
+
+Design goals:
+- Streaming medallion architecture (Bronze, Silver, Gold)
+- Continuous processing — Kafka topics used as append-only tables
+- Fault tolerance via Kafka offsets and consumer groups
+- RAG support using a Qdrant vector store filled by the Gold layer
+
+---
+
+## Components
+
+### GDELT Fetcher (`gdelt_fetcher.py`)
+- Polls GDELT every 15 minutes and converts CSV updates to JSON events
+- Publishes raw events to `raw_gdelt_events` Kafka topic
+
+### Bronze Pipeline (`bronze_pipeline.py`)
+- Reads `raw_gdelt_events`, validates and normalizes fields (dates, coordinates)
+- Produces `processed_gdelt_events` — a simplified 14-field schema
+- Deduplicates, extracts key fields and writes to JSONL files in `./data` for debugging
+
+### Silver Pipeline (`silver_pipeline.py`)
+- Reads `processed_gdelt_events`, enriches events with:
+    - CAMEO categorization (verbal/material, cooperation/conflict)
+    - Sentiment labels (e.g., Positive/Negative/Neutral from avgTone)
+    - Regional mapping and aggregations
+    - Web-scraped article title, content and tags via Firecrawl (article_title, article_context, article_tags)
+- Writes enriched messages to `enriched_gdelt_events` Kafka topic
+
+### Gold Pipeline (`gold_pipeline.py`)
+- Reads `enriched_gdelt_events`, generates 384-dim embeddings using `all-MiniLM-L6-v2`
+- Upserts points into Qdrant (`gdelt_news_events` collection) with full metadata for RAG
+
+---
+
+## Data schemas
+
+Raw (GDELT): 61 fields including global event ID, GLOBALEVENTID, Actor information, EventCode, GoldsteinScale, AvgTone, SourceURL, coordinates.
+
+Processed (Bronze → Kafka): ~14 fields (e.g., event_id, event_date, event_code, actor1_country, actor2_country, goldstein_scale, avg_tone, latitude, longitude, source_url)
+
+Enriched (Silver → Kafka): ~17+ fields with additions like `event_category`, `sentiment_category`, `region`, `article_title`, `article_context`, `article_tags`.
+
+Gold (Qdrant): Each point contains a 384-d embedding and a payload with the enriched metadata.
+
+---
+
+## Gold pipeline - Qdrant configuration & example
+
+Config (in `config.yaml`):
+```yaml
+qdrant:
+    host: "qdrant"
+    port: 6333
+    collection_name: "gdelt_news_events"
+    vector_size: 384
+    distance: "Cosine"
+    embedding_model: "all-MiniLM-L6-v2"
+```
+
+Example Qdrant point payload:
+```json
+{
+    "event_id": "1234567890",
+    "event_date": "2025-11-15",
+    "event_category": "Material Conflict",
+    "sentiment_category": "Negative",
+    "region": "Middle East",
+    "article_title": "Title...",
+    "article_content": "Text...",
+    "article_tags": ["conflict", "military"],
+    "source_url": "https://...",
+    "goldstein_scale": -7.0
+}
+```
+
+Use `query_rag.py` for semantic searches or integrate with LangChain / Qdrant SDK.
+
+Example usage (local):
 ```bash
-python bronze_pipeline.py
+python query_rag.py "military conflict in Middle East"
+python query_rag.py "trade agreements" --region Asia --sentiment Positive
+python query_rag.py --stats
 ```
 
-4. Run the silver tier pipeline:
-```bash
-python silver_pipeline.py
-```
+---
 
-## GDELT Data Sources
+## Monitoring & operations
 
-This pipeline uses GDELT 2.0 which updates every 15 minutes:
-- **Events**: http://data.gdeltproject.org/gdeltv2/lastupdate.txt
-- **Mentions**: Additional context about each event
-- **GKG**: Global Knowledge Graph with themes, locations, persons, organizations
+- Logs: `docker-compose logs -f <service-name>`
+- Health check: `./health_check.sh`
+- Dashboard: Kafbat UI (Kafka topics), Qdrant dashboard at `http://localhost:6333/dashboard`
+- Files: Processed and enriched JSONL files appear in `./data/` for debugging
 
-## Pipeline Features
+---
 
-### Bronze Tier
-- Raw data ingestion from GDELT
-- Data validation and schema enforcement
-- Deduplication
-- Basic transformations
+## Performance & scaling
 
-### Silver Tier
-- Event aggregation by country and event type
-- Time-based windowing (hourly, daily)
-- Sentiment trend analysis
-- Geographic clustering
+Approx performance and bottlenecks:
 
-## Monitoring
+| Layer | Throughput | Latency | Bottleneck |
+|-------|------------:|--------:|-----------|
+| Bronze | ~1000 events/sec | <100ms | CPU (parsing) |
+| Silver | ~50-100 events/sec | 1-5 sec | Web scraping (I/O-bound) |
+| Gold | ~50-100 events/sec | 200-500ms | Embedding generation |
 
-Monitor pipeline health:
-```bash
-# Check Kafka topics
-kafka-console-consumer --bootstrap-server localhost:9092 --topic processed_gdelt_events
+Scaling options:
+- Add Kafka partitions and replicate consumers
+- Run multiple Silver/Gold instances
+- Use GPU for embedding generation to accelerate the Gold pipeline
 
-# View logs
-docker-compose logs -f bronze-pipeline
-docker-compose logs -f silver-pipeline
-```
+---
 
-## Example Queries
+## Troubleshooting & tips
 
-Using Kafka consumer to analyze events:
+- If no data: wait 15 minutes for the initial GDELT update; check `gdelt_fetcher` logs
+- Check Kafka status: `docker-compose ps`, or `lsof -i :9092`
+- Confirm Qdrant: `docker ps | grep qdrant` and access the dashboard
+- If Gold pipeline fails to upsert: check `qdrant` connectivity in `config.yaml` and required dependencies (`qdrant-client`, `sentence-transformers`)
 
-```python
-# Find all protests in a specific country
-SELECT * FROM processed_gdelt_events 
-WHERE eventCode LIKE '14%' AND actor1CountryCode = 'USA'
+---
 
-# Track sentiment trends
-SELECT 
-    DATE(eventDate) as day,
-    AVG(avgTone) as avg_sentiment,
-    COUNT(*) as event_count
-FROM enriched_gdelt_events
-GROUP BY day
-ORDER BY day DESC
-```
+## Security & privacy
 
-## GDELT Event Codes (CAMEO)
+Be mindful when storing full article contents; consider data retention & privacy guidelines for the data you collect.
 
-Key event types:
-- `01-05`: Verbal cooperation
-- `06-08`: Material cooperation
-- `09-13`: Verbal conflict
-- `14-18`: Material conflict
-- `19-20`: Fight, use unconventional violence
+---
+
+## Next steps / roadmap
+
+- Add metrics (Prometheus) and dashboards (Grafana)
+- Add entity extraction and summarization to the Silver layer
+- Add hybrid search and GraphQL API for RAG queries
+- Add configurable embedding options and duplicate detection
+
+---
 
 ## References
 
-- [GDELT Project](https://www.gdeltproject.org/)
-- [GDELT 2.0 Documentation](https://blog.gdeltproject.org/gdelt-2-0-our-global-world-in-realtime/)
-- [Pathway Documentation](https://pathway.com/developers/user-guide/introduction/welcome)
-- [CAMEO Event Codes](http://data.gdeltproject.org/documentation/CAMEO.Manual.1.1b3.pdf)
+- GDELT Project: https://www.gdeltproject.org/
+- Qdrant docs: https://qdrant.tech/documentation/
+- Sentence Transformers: https://www.sbert.net/
+- Pathway docs: https://pathway.com/developers/user-guide/
+
+````

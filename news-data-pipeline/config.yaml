@@ -19,3 +19,11 @@ gdelt:
 pipeline:
   autocommit_duration_ms: 1000
   session_timeout_ms: 6000
+
+qdrant:
+  host: "qdrant"
+  port: 6333
+  collection_name: "gdelt_news_events"
+  vector_size: 384  # all-MiniLM-L6-v2 embedding dimension
+  distance: "Cosine"
+  embedding_model: "all-MiniLM-L6-v2"
