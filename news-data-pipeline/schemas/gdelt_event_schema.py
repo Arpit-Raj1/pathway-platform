@@ -123,3 +123,6 @@ class EnrichedEventSchema(pw.Schema):
     region: Optional[str]
     source_url: Optional[str]
     timestamp_added: str
+    article_title: Optional[str]
+    article_context: Optional[str]
+    article_tags: Optional[str]
