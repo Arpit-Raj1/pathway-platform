@@ -1,11 +1,12 @@
 """
-Silver Tier Pipeline - GDELT Event Enrichment
+Silver Tier Pipeline - GDELT Event Enrichment with Article Scraping
 
 Enriches processed GDELT events with:
 - Event categorization
 - Sentiment analysis
 - Geographic region classification
-- Time-based aggregations
+- Article content scraping and cleaning
+- Storage in Pathway tables
 """
 
 import os
@@ -13,6 +14,8 @@ import pathway as pw
 import logging
 import yaml
 from schemas.gdelt_event_schema import ProcessedEventSchema, EnrichedEventSchema
+from clean import scrape_with_metadata
+import json
 
 logging.basicConfig(
     level=logging.INFO,
@@ -23,6 +26,9 @@ logger = logging.getLogger(__name__)
 # Load configuration
 with open('config.yaml', 'r') as file:
     config = yaml.safe_load(file)
+
+# Get Firecrawl URL from environment or config
+FIRECRAWL_URL = os.environ.get('FIRECRAWL_URL', 'http://firecrawl-api:3002')
 
 # Kafka settings
 rdkafka_settings = {
@@ -38,6 +44,7 @@ ENRICHED_TOPIC = os.environ.get('ENRICHED_GDELT_TOPIC', config['kafka']['enriche
 logger.info(f"Silver Pipeline starting...")
 logger.info(f"Reading from topic: {PROCESSED_TOPIC}")
 logger.info(f"Writing to topic: {ENRICHED_TOPIC}")
+logger.info(f"Firecrawl URL: {FIRECRAWL_URL}")
 
 # Read processed events from Kafka
 processed_events = pw.io.kafka.read(
@@ -49,6 +56,70 @@ processed_events = pw.io.kafka.read(
 )
 
 logger.info("Successfully connected to Kafka for reading processed events")
+
+
+@pw.udf
+def scrape_and_clean_article(source_url: str) -> str:
+    """
+    Scrape article from source URL, clean it, and return first 5000 characters.
+    Uses Firecrawl API and clean.py utilities.
+    """
+    if not source_url or source_url == "":
+        return ""
+    
+    try:
+        # Scrape and clean the article
+        cleaned_text, _, _ = scrape_with_metadata(source_url, FIRECRAWL_URL)
+        
+        # Limit to first 5000 characters
+        if len(cleaned_text) > 5000:
+            cleaned_text = cleaned_text[:5000]
+        
+        logger.info(f"Successfully scraped and cleaned article from {source_url[:50]}...")
+        return cleaned_text
+    except Exception as e:
+        logger.error(f"Error scraping {source_url}: {e}")
+        return ""
+
+
+@pw.udf
+def scrape_article_tags(source_url: str) -> str:
+    """
+    Scrape article tags/keywords from source URL (from article:tag field).
+    Returns tags as JSON string.
+    """
+    if not source_url or source_url == "":
+        return "[]"
+    
+    try:
+        # Scrape and get tags
+        _, tags, _ = scrape_with_metadata(source_url, FIRECRAWL_URL)
+        
+        logger.info(f"Successfully scraped {len(tags)} tags from {source_url[:50]}...")
+        return json.dumps(tags) if tags else "[]"
+    except Exception as e:
+        logger.error(f"Error scraping tags from {source_url}: {e}")
+        return "[]"
+
+
+@pw.udf
+def scrape_article_title(source_url: str) -> str:
+    """
+    Scrape article title from source URL (from ogTitle field).
+    Returns title as string.
+    """
+    if not source_url or source_url == "":
+        return ""
+    
+    try:
+        # Scrape and get title
+        _, _, title = scrape_with_metadata(source_url, FIRECRAWL_URL)
+        
+        logger.info(f"Successfully scraped title from {source_url[:50]}...")
+        return title if title else ""
+    except Exception as e:
+        logger.error(f"Error scraping title from {source_url}: {e}")
+        return ""
 
 
 @pw.udf
@@ -133,7 +204,7 @@ def get_region(country_code: str) -> str:
     return regions.get(country_code, "Other")
 
 
-# Enrich events with additional analysis
+# Enrich events with additional analysis including scraped article content
 enriched_events = processed_events.select(
     event_id=pw.this.event_id,
     event_date=pw.this.event_date,
@@ -152,11 +223,38 @@ enriched_events = processed_events.select(
     region=get_region(pw.this.country_code),
     source_url=pw.this.source_url,
     timestamp_added=pw.this.timestamp_added,
+    article_title=scrape_article_title(pw.this.source_url),  # Article title from ogTitle
+    article_context=scrape_and_clean_article(pw.this.source_url),  # Scraped & cleaned content
+    article_tags=scrape_article_tags(pw.this.source_url),  # Tags/keywords from article:tag
+)
+
+# Create a Pathway table to store enriched events with article context
+enriched_events_table = enriched_events.select(
+    pw.this.event_id,
+    pw.this.event_date,
+    pw.this.event_code,
+    pw.this.event_category,
+    pw.this.actor1_country,
+    pw.this.actor2_country,
+    pw.this.goldstein_scale,
+    pw.this.avg_tone,
+    pw.this.sentiment_category,
+    pw.this.num_mentions,
+    pw.this.num_articles,
+    pw.this.latitude,
+    pw.this.longitude,
+    pw.this.country_code,
+    pw.this.region,
+    pw.this.source_url,
+    pw.this.timestamp_added,
+    pw.this.article_title,
+    pw.this.article_context,
+    pw.this.article_tags,
 )
 
 # Debug: Print enriched events statistics
 pw.debug.compute_and_print(
-    enriched_events.select(
+    enriched_events_table.select(
         pw.this.event_id,
         pw.this.event_category,
         pw.this.sentiment_category,
@@ -167,7 +265,7 @@ pw.debug.compute_and_print(
 )
 
 # Aggregate events by country and category
-country_aggregates = enriched_events.groupby(
+country_aggregates = enriched_events_table.groupby(
     pw.this.country_code,
     pw.this.event_category
 ).reduce(
@@ -185,9 +283,9 @@ pw.debug.compute_and_print(
     include_id=False
 )
 
-# Write enriched events to Kafka
+# Write enriched events with article context to Kafka
 pw.io.kafka.write(
-    enriched_events,
+    enriched_events_table,
     rdkafka_settings,
     topic_name=ENRICHED_TOPIC,
     format="json",
@@ -199,10 +297,11 @@ logger.info(f"Writing enriched events to topic: {ENRICHED_TOPIC}")
 ENRICHED_FILE = os.getenv("ENRICHED_FILE", "enriched_events.jsonl")
 AGGREGATES_FILE = os.getenv("AGGREGATES_FILE", "country_aggregates.jsonl")
 
-pw.io.jsonlines.write(enriched_events, ENRICHED_FILE)
+pw.io.jsonlines.write(enriched_events_table, ENRICHED_FILE)
 pw.io.jsonlines.write(country_aggregates, AGGREGATES_FILE)
 
 logger.info(f"Also writing to files: {ENRICHED_FILE}, {AGGREGATES_FILE}")
+logger.info(f"Enriched events table includes article title, context (max 5000 chars), and tags")
 
 # Run the pipeline
 logger.info("Starting Silver pipeline execution...")
