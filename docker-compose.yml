@@ -136,7 +136,7 @@ services:
   gdelt-fetcher:
     build:
       context: ./news-data-pipeline
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.base
     container_name: gdelt-fetcher
     depends_on:
       kafka:
@@ -153,7 +153,7 @@ services:
   news-bronze-pipeline:
     build:
       context: ./news-data-pipeline
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.base
     container_name: gdelt-bronze-pipeline
     depends_on:
       kafka:
@@ -174,7 +174,7 @@ services:
   news-silver-pipeline:
     build:
       context: ./news-data-pipeline
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.base
     container_name: gdelt-silver-pipeline
     depends_on:
       kafka:

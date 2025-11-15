@@ -1,0 +1,16 @@
+FROM pathwaycom/pathway:slim-latest
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+# Set working directory
+WORKDIR /app
+
+# Install base dependencies for bronze/silver pipelines
+COPY requirements-base.txt /app/requirements-base.txt
+RUN pip install --no-cache-dir -r /app/requirements-base.txt
+
+COPY . .
+
+# Default to running bronze pipeline, can be overridden in docker-compose
+CMD ["python", "bronze_pipeline.py"]

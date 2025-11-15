@@ -1,0 +1,9 @@
+# Requirements for gold pipeline (extends base)
+# Includes embeddings and vector database dependencies
+-r requirements-base.txt
+
+# Vector database
+qdrant-client>=1.7.0
+
+# Embeddings (will pull in PyTorch - use CPU version to save space)
+sentence-transformers>=2.2.0
