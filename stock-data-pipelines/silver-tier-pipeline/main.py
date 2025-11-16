@@ -5,6 +5,7 @@ import logging
 from schemas.stock_schema import StockSchema
 from udfs.ml_inference import run_ml_inference
 from udfs.redis_pub import publish
+from udfs.db_pub import write_tick
 
 with open('config.yaml', 'r') as file:
     config = yaml.safe_load(file)
@@ -51,7 +52,13 @@ enriched_grouped = grouped_stocks.with_columns(
         pw.this.p,
         pw.this.v,
         pw.this.t,
-    )
+    ),
+    # live_tick=write_tick(
+    #     pw.this.s,
+    #     pw.this.p,
+    #     pw.this.v,
+    #     pw.this.t,
+    # )
 )
 
 pw.debug.compute_and_print_update_stream(
