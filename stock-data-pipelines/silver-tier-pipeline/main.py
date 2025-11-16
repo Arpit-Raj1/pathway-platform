@@ -4,6 +4,7 @@ import pathway as pw
 import logging
 from schemas.stock_schema import StockSchema
 from udfs.ml_inference import run_ml_inference
+from udfs.redis_pub import publish
 
 with open('config.yaml', 'r') as file:
     config = yaml.safe_load(file)
@@ -29,19 +30,28 @@ raw_stocks = pw.io.kafka.read(
     autocommit_duration_ms=1000
 )
 
-grouped_stocks = raw_stocks.groupby(raw_stocks.s).reduce(
-    symbol=raw_stocks.s,
-    total_volume=pw.reducers.sum(raw_stocks.v),
-    avg_price=pw.reducers.avg(raw_stocks.p),
-    count=pw.reducers.count()
-)
+grouped_stocks = raw_stocks.groupby(raw_stocks.s)#.reduce(
+#     symbol=raw_stocks.s,
+#     volume=raw_stocks.v,
+#     price=raw_stocks.p,
+#     timestamp=raw_stocks.t,
+#     total_volume=pw.reducers.sum(raw_stocks.v),
+#     avg_price=pw.reducers.avg(raw_stocks.p),
+#     count=pw.reducers.count()
+# )
 
 enriched_grouped = grouped_stocks.with_columns(
     ml_prediction=run_ml_inference(
-        pw.this.symbol,
-        pw.this.avg_price,
-        pw.this.count
-    ) 
+        pw.this.s,
+        pw.this.p,
+        pw.this.v
+    ),
+    published_msg=publish(
+        pw.this.s,
+        pw.this.p,
+        pw.this.v,
+        pw.this.t,
+    )
 )
 
 pw.debug.compute_and_print_update_stream(

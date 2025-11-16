@@ -130,8 +130,12 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       KAFKA_BROKER: kafka:9092
+      REDIS_HOST: redis
+      REDIS_HOST_PORT: 6379
 
   gdelt-fetcher:
     build:
@@ -259,7 +263,15 @@ services:
     image: redis:alpine
     networks:
       - backend
+      - kafka-network
     command: redis-server --bind 0.0.0.0
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
   
   nuq-postgres:
     build: firecrawl-webscraper/apps/nuq-postgres

@@ -2,3 +2,5 @@
 #    uv pip compile pyproject.toml -o requirements.txt
 pyyaml==6.0.3
     # via pathway-stock-data-processor (pyproject.toml)
+redis==7.0.1
+    # via pathway-stock-data-processor (pyproject.toml)
