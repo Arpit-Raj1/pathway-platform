@@ -16,30 +16,39 @@ collection = db['stock_data']
 
 def fetch_and_store_historical(kite, stocks, start_date, end_date):
     for stock in stocks:
+        print(f"Checking collection for {stock['symbol']}...")
+
+        existing_count = collection.count_documents({'stock_symbol': stock['symbol']})
+
+        if existing_count > 0:
+            print(f"Collection already populated with {existing_count} documents for {stock['symbol']}. Clearing collection...")
+            collection.delete_many({'stock_symbol': stock['symbol']})
+        else:
+            print(f"Collection is empty for {stock['symbol']}. Writing new data...")
+
         print(f"Fetching {stock['symbol']} from {start_date} to {end_date}...")
         data = kite.historical_data(
             stock['token'], start_date.strftime("%Y-%m-%d"), end_date.strftime("%Y-%m-%d"), interval="day"
         )
-        print(data)
         print(f"Fetched {len(data)} records for {stock['symbol']}")
 
-        operations = []
-        for day_data in data:
-            filter_doc = {'stock_symbol': stock['symbol'], 'date': day_data['date']}
-            update_doc = {
-                '$set': {
+        if data:
+            bulk_ops = []
+            for day_data in data:
+                doc = {
+                    'stock_symbol': stock['symbol'],
+                    'date': day_data['date'],
                     'open': day_data['open'],
                     'high': day_data['high'],
                     'low': day_data['low'],
                     'close': day_data['close'],
                     'volume': day_data['volume']
                 }
-            }
-            operations.append(UpdateOne(filter_doc, update_doc, upsert=True))
+                bulk_ops.append(UpdateOne({'stock_symbol': stock['symbol'], 'date': day_data['date']}, {'$set': doc}, upsert=True))
 
-        if operations:
-            result = collection.bulk_write(operations)
-            print(f"Upserted {result.upserted_count} documents, Modified {result.modified_count} documents")
+            if bulk_ops:
+                result = collection.bulk_write(bulk_ops)
+                print(f"Upserted {result.upserted_count} documents, Modified {result.modified_count} documents")
 
     print("Historical data fetching and storing complete.")
 
