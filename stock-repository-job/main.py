@@ -58,6 +58,7 @@ def main():
 
     stocks = [
         {"token": 408065, "symbol": "INFY"},
+        {"token": 256265, "symbol": "NIFTY50"}
     ]
 
     end_date = datetime.now().date()
