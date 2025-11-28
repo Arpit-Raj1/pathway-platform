@@ -3,9 +3,7 @@ import yaml
 import pathway as pw
 import logging
 from schemas.stock_schema import StockSchema
-from udfs.ml_inference import run_ml_inference
-from udfs.redis_pub import publish
-from udfs.db_pub import write_tick
+from udfs.ml_inference import append_indicators, run_ml_inference
 
 with open('config.yaml', 'r') as file:
     config = yaml.safe_load(file)
@@ -23,7 +21,7 @@ rdkafka_settings = {
     "session.timeout.ms": "6000",
 }
 
-raw_stocks = pw.io.kafka.read(
+stock_stream = pw.io.kafka.read(
     rdkafka_settings,
     topic=config['kafka']['processed_stock_topic'],
     format="json",
@@ -31,46 +29,33 @@ raw_stocks = pw.io.kafka.read(
     autocommit_duration_ms=1000
 )
 
-grouped_stocks = raw_stocks.groupby(raw_stocks.s)#.reduce(
-#     symbol=raw_stocks.s,
-#     volume=raw_stocks.v,
-#     price=raw_stocks.p,
-#     timestamp=raw_stocks.t,
-#     total_volume=pw.reducers.sum(raw_stocks.v),
-#     avg_price=pw.reducers.avg(raw_stocks.p),
-#     count=pw.reducers.count()
-# )
+with_indicators = append_indicators(stock_stream)
 
-enriched_grouped = grouped_stocks.with_columns(
+with_signal = with_indicators.with_columns(
     ml_prediction=run_ml_inference(
-        pw.this.s,
-        pw.this.p,
-        pw.this.v
-    ),
-    published_msg=publish(
-        pw.this.s,
-        pw.this.p,
-        pw.this.v,
-        pw.this.t,
-    ),
-    # live_tick=write_tick(
-    #     pw.this.s,
-    #     pw.this.p,
-    #     pw.this.v,
-    #     pw.this.t,
-    # )
+        pw.this.open,
+        pw.this.high,
+        pw.this.low,
+        pw.this.close,
+        pw.this.volume,
+
+        pw.this.sma,
+        pw.this.vwap,
+        pw.this.rsi,
+        pw.this.atr,
+    )
 )
 
 pw.debug.compute_and_print_update_stream(
-    enriched_grouped,
+    with_signal,
     include_id=False
 )
 
-pw.io.kafka.write(
-    grouped_stocks,
-    rdkafka_settings,
-    topic_name="grouped_stocks",
-    format="json"
-)
+#pw.io.kafka.write(
+#    enriched,
+#    rdkafka_settings,
+#    topic_name=config['kafka']['enriched_stock_topic'],
+#    format="json"
+#)
 
 pw.run()
