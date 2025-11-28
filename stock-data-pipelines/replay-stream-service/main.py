@@ -3,6 +3,7 @@ import pathway as pw
 import yaml
 import os
 import logging
+from dateutil import parser
 
 with open('config.yaml', 'r') as file:
     config = yaml.safe_load(file)
@@ -14,8 +15,11 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 class StockSchema(pw.Schema):
-    datetime: int  
     ticker: str
+    datetime: int
+    open: float
+    high: float
+    low: float
     close: float
     volume: int
 
@@ -34,16 +38,21 @@ datetime_values = df.iloc[:, 0]
 records = []
 for idx, row in df.iterrows():
     datetime_str = datetime_values[idx]
-    from dateutil import parser
     dt_obj = parser.parse(datetime_str)
     unix_epoch = int(dt_obj.timestamp())
     
     for ticker in config['stocks_to_monitor']:
+        open = row[('Open', ticker)]
+        high = row[('High', ticker)]
+        low = row[('Low', ticker)]
         close = row[('Close', ticker)]
         volume = row[('Volume', ticker)]
         records.append({
-            'datetime': unix_epoch,
             'ticker': ticker,
+            'datetime': unix_epoch,
+            'open': open,
+            'high': high,
+            'low': low,
             'close': close,
             'volume': volume
         })
@@ -60,18 +69,11 @@ stock_stream = pw.demo.replay_csv_with_time(
     time_column='datetime',
     unit='s',  
     autocommit_ms=100,
-    speedup=2  
-)
-
-output_stream = stock_stream.select(
-    s=pw.this.ticker,
-    p=pw.this.close,
-    v=pw.this.volume,
-    t=pw.this.datetime
+    speedup=100
 )
 
 pw.io.kafka.write(
-    output_stream,
+    stock_stream,
     rdkafka_settings,
     topic_name=config['kafka']['stocks_topic'],
     format="json"

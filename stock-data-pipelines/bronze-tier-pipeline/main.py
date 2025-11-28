@@ -30,12 +30,6 @@ raw_stocks = pw.io.kafka.read(
 
 # TODO: write raw stocks to bucket
 
-# stocks = raw_stocks.groupby(raw_stocks.s).reduce(
-#     symbol=raw_stocks.s,
-#     volume=raw_stocks.v,
-#     price=raw_stocks.p,
-# )
-
 pw.io.kafka.write(
     raw_stocks,
     rdkafka_settings,
