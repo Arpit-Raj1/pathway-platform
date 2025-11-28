@@ -57,7 +57,7 @@ def main():
     kite.set_access_token(ACCESS_TOKEN)
 
     stocks = [
-        {"token": 2953217, "symbol": "INFY"},
+        {"token": 408065, "symbol": "INFY"},
     ]
 
     end_date = datetime.now().date()
