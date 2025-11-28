@@ -4,6 +4,10 @@ dnspython==2.8.0
     # via pymongo
 dotenv==0.9.9
     # via pathway-stock-data-processor (pyproject.toml)
+pdf2image==1.17.0
+    # via pathway-stock-data-processor (pyproject.toml)
+pillow==12.0.0
+    # via pdf2image
 pymongo==4.15.4
     # via pathway-stock-data-processor (pyproject.toml)
 python-dotenv==1.2.1

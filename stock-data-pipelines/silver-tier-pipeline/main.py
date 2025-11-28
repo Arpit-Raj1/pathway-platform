@@ -2,6 +2,7 @@ import os
 import yaml
 import pathway as pw
 import logging
+from pathway.xpacks.llm.mcp_server import McpServable, McpServer, PathwayMcp
 from schemas.stock_schema import StockSchema
 from udfs.ml_inference import append_indicators, run_ml_inference
 from udfs.redis_pub import publish
@@ -79,6 +80,34 @@ pw.io.kafka.write(
    rdkafka_settings,
    topic_name=config['kafka']['enriched_stock_topic'],
    format="json"
+)
+
+class SignalsRequestSchema(pw.Schema):
+    ticker: str
+
+class SignalsTool(McpServable):
+    def get_signals(self, input_from_client: pw.Table) -> pw.Table:
+        """
+        Returns BUY, SELD, HOLD signals along with additional indicators for a stock
+        """
+        ticker = input_from_client.select(result=pw.this.ticker)
+        results = with_signal.filter(with_signal.ticker == ticker)
+        return results
+
+    def register_mcp(self, server: McpServer):
+        server.tool(
+            "get_signals",
+            request_handler=self.get_signals,
+            schema=SignalsRequestSchema,
+        )
+
+signals_tool = SignalsTool()
+pathway_mcp_server = PathwayMcp(
+    name="Signals MCP",
+    transport="streamable-http",
+    host="localhost",
+    port=8123,
+    serve=[signals_tool],
 )
 
 pw.run()
