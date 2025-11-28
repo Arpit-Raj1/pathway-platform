@@ -1,4 +1,5 @@
 import os
+import sys
 import yaml
 import pathway as pw
 import logging
@@ -69,45 +70,55 @@ enriched_grouped = grouped_stocks.with_columns(
 
 )
 
-pw.debug.compute_and_print_update_stream(
+# pw.debug.compute_and_print_update_stream(
+#     with_signal,
+#     enriched_grouped,
+#     include_id=False
+# )
+
+# pw.io.kafka.write(
+#    grouped_stocks,
+#    rdkafka_settings,
+#    topic_name=config['kafka']['enriched_stock_topic'],
+#    format="json"
+# )
+try: 
+    pw.io.kafka.write(
     with_signal,
-    enriched_grouped,
-    include_id=False
-)
+    rdkafka_settings,
+    topic_name=config["kafka"]["signals_stock_topic"],
+    format="json"
+    )
+except e:
+    print(e)
+    sys.exit(1)
 
-pw.io.kafka.write(
-   grouped_stocks,
-   rdkafka_settings,
-   topic_name=config['kafka']['enriched_stock_topic'],
-   format="json"
-)
-
-class SignalsRequestSchema(pw.Schema):
-    ticker: str
-
-class SignalsTool(McpServable):
-    def get_signals(self, input_from_client: pw.Table) -> pw.Table:
-        """
-        Returns BUY, SELD, HOLD signals along with additional indicators for a stock
-        """
-        ticker = input_from_client.select(result=pw.this.ticker)
-        results = with_signal.filter(with_signal.ticker == ticker)
-        return results
-
-    def register_mcp(self, server: McpServer):
-        server.tool(
-            "get_signals",
-            request_handler=self.get_signals,
-            schema=SignalsRequestSchema,
-        )
-
-signals_tool = SignalsTool()
-pathway_mcp_server = PathwayMcp(
-    name="Signals MCP",
-    transport="streamable-http",
-    host="localhost",
-    port=8123,
-    serve=[signals_tool],
-)
+# class SignalsRequestSchema(pw.Schema):
+#     ticker: str
+#
+# class SignalsTool(McpServable):
+#     def get_signals(self, input_from_client: pw.Table) -> pw.Table:
+#         """
+#         Returns BUY, SELD, HOLD signals along with additional indicators for a stock
+#         """
+#         ticker = input_from_client.select(result=pw.this.ticker)
+#         results = with_signal.filter(with_signal.ticker == ticker)
+#         return results
+#
+#     def register_mcp(self, server: McpServer):
+#         server.tool(
+#             "get_signals",
+#             request_handler=self.get_signals,
+#             schema=SignalsRequestSchema,
+#         )
+#
+# signals_tool = SignalsTool()
+# pathway_mcp_server = PathwayMcp(
+#     name="Signals MCP",
+#     transport="streamable-http",
+#     host="localhost",
+#     port=8123,
+#     serve=[signals_tool],
+# )
 
 pw.run()
