@@ -201,6 +201,6 @@ def run_ml_inference(
     
     # Log the prediction
     signal_map = {1: "BUY", 0: "HOLD", -1: "SELL"}
-    logger.info(f"Running Model: {signal_map[prediction]}")
+    # logger.info(f"Running Model: {signal_map[prediction]}")
     
     return prediction

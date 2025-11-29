@@ -223,56 +223,56 @@ services:
       - kafka-network
     restart: unless-stopped
 
-  news-gold-pipeline:
-    build:
-      context: ./news-data-pipeline
-      dockerfile: Dockerfile
-    container_name: gdelt-gold-pipeline
-    depends_on:
-      kafka:
-        condition: service_healthy
-      qdrant:
-        condition: service_started
-    environment:
-      KAFKA_BROKER: kafka:9092
-      ENRICHED_GDELT_TOPIC: enriched_gdelt_events
-      QDRANT_HOST: qdrant
-      QDRANT_PORT: 6333
-      QDRANT_COLLECTION: gdelt_news_events
-      GOLD_FILE: /data/gold_events.jsonl
-    command: python gold_pipeline.py
-    volumes:
-      - ./data:/data
-    networks:
-      - kafka-network
-    restart: unless-stopped
-
-  playwright-service:
-    build: firecrawl-webscraper/apps/playwright-service-ts
-    environment:
-      PORT: 3000
-      PROXY_SERVER: ${PROXY_SERVER}
-      PROXY_USERNAME: ${PROXY_USERNAME}
-      PROXY_PASSWORD: ${PROXY_PASSWORD}
-      BLOCK_MEDIA: ${BLOCK_MEDIA}
-    networks:
-      - backend
-
-  firecrawl-api:
-    <<: *common-service
-    environment:
-      <<: *common-env
-      HOST: "0.0.0.0"
-      PORT: ${INTERNAL_PORT:-3002}
-      EXTRACT_WORKER_PORT: ${EXTRACT_WORKER_PORT:-3004}
-      WORKER_PORT: ${WORKER_PORT:-3005}
-      ENV: local
-    depends_on:
-      - redis
-      - playwright-service
-    ports:
-      - "${PORT:-3002}:${INTERNAL_PORT:-3002}"
-    command: node dist/src/harness.js --start-docker
+  # news-gold-pipeline:
+  #   build:
+  #     context: ./news-data-pipeline
+  #     dockerfile: Dockerfile
+  #   container_name: gdelt-gold-pipeline
+  #   depends_on:
+  #     kafka:
+  #       condition: service_healthy
+  #     qdrant:
+  #       condition: service_started
+  #   environment:
+  #     KAFKA_BROKER: kafka:9092
+  #     ENRICHED_GDELT_TOPIC: enriched_gdelt_events
+  #     QDRANT_HOST: qdrant
+  #     QDRANT_PORT: 6333
+  #     QDRANT_COLLECTION: gdelt_news_events
+  #     GOLD_FILE: /data/gold_events.jsonl
+  #   command: python gold_pipeline.py
+  #   volumes:
+  #     - ./data:/data
+  #   networks:
+  #     - kafka-network
+  #   restart: unless-stopped
+  #
+  # playwright-service:
+  #   build: firecrawl-webscraper/apps/playwright-service-ts
+  #   environment:
+  #     PORT: 3000
+  #     PROXY_SERVER: ${PROXY_SERVER}
+  #     PROXY_USERNAME: ${PROXY_USERNAME}
+  #     PROXY_PASSWORD: ${PROXY_PASSWORD}
+  #     BLOCK_MEDIA: ${BLOCK_MEDIA}
+  #   networks:
+  #     - backend
+  #
+  # firecrawl-api:
+  #   <<: *common-service
+  #   environment:
+  #     <<: *common-env
+  #     HOST: "0.0.0.0"
+  #     PORT: ${INTERNAL_PORT:-3002}
+  #     EXTRACT_WORKER_PORT: ${EXTRACT_WORKER_PORT:-3004}
+  #     WORKER_PORT: ${WORKER_PORT:-3005}
+  #     ENV: local
+  #   depends_on:
+  #     - redis
+  #     - playwright-service
+  #   ports:
+  #     - "${PORT:-3002}:${INTERNAL_PORT:-3002}"
+  #   command: node dist/src/harness.js --start-docker
 
   redis:
     image: redis:alpine
@@ -287,6 +287,35 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+  #
+  # client-backend:
+  #   build:
+  #     context: ./pathway-be
+  #   env_file:
+  #     - .env
+  #   environment:
+  #     PORT: 4000
+  #     NODE_ENV: production
+  #     REDIS_HOST_URL: "redis://redis:6379/"
+  #     BACKEND_URL: ${BACKEND_URL}
+  #     FRONTEND_URL: ${FRONTEND_URL}
+  #     BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET} 
+  #     GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+  #     GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+  #     CHATBOT_SECRET_KEY: ${CHATBOT_SECRET_KEY}
+  #     MONGO_BACKEND_URL: ${MONGO_BACKEND_URL}
+  #     MONGO_HISTORIAL_DATA_URL: ${MONGO_HISTORIAL_DATA_URL}
+  #     SMTP_HOST: ${SMTP_HOST}
+  #     SMTP_PORT: ${SMTP_PORT}
+  #     SMTP_USER: ${SMTP_USER}
+  #     SMTP_PASS: ${SMTP_PASS}
+  #     SMTP_FROM: ${SMTP_FROM}
+  #   ports:
+  #     - "4000:4000"
+  #   restart: unless-stopped
+  #   networks:
+  #     - backend
+  #
   
   nuq-postgres:
     build: firecrawl-webscraper/apps/nuq-postgres
