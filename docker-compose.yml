@@ -102,6 +102,18 @@ services:
   #   environment:
   #     KAFKA_BROKER: kafka:9092
   #     FINNHUB_API_KEY: ${FINNHUB_API_KEY}
+  
+  kite-stream-service:
+    build: ./stock-data-pipelines/kite-stream-service/
+    networks:
+      - kafka-network
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_BROKER: kafka:9092
+      KITE_API_KEY: ${KITE_API_KEY}
+      KITE_ACCESS_TOKEN: ${KITE_ACCESS_TOKEN}
 
   replay-stream-service:
     build: ./stock-data-pipelines/replay-stream-service/
