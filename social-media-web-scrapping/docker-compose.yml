@@ -1,98 +1,116 @@
 version: '3.8'
 
 services:
-  kafka:
-    image: confluentinc/cp-kafka:8.1.0
-    container_name: kafka
-    ports:
-      - '9092:9092'
-    environment:
-      KAFKA_KRAFT_MODE: 'true'
-      CLUSTER_ID: 'medallion-cluster-id'
-      KAFKA_NODE_ID: 1
-      KAFKA_PROCESS_ROLES: 'broker,controller'
-      KAFKA_CONTROLLER_QUORUM_VOTERS: '1@kafka:9093'
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_LISTENERS: 'PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093'
-      KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:9092'
-      KAFKA_INTER_BROKER_LISTENER_NAME: 'PLAINTEXT'
-      KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER'
-      KAFKA_LOG_DIRS: '/tmp/kraft-combined-logs'
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
-      KAFKA_NUM_PARTITIONS: 3
-    volumes:
-      - kafka-kraft:/var/lib/kafka/data
-    healthcheck:
-      test: ['CMD-SHELL', 'kafka-broker-api-versions --bootstrap-server localhost:9092 || exit 1']
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 15s
+    kafka:
+        image: confluentinc/cp-kafka:8.1.0
+        container_name: kafka
+        ports:
+            - '9092:9092'
+        environment:
+            KAFKA_KRAFT_MODE: 'true'
+            CLUSTER_ID: 'medallion-cluster-id'
+            KAFKA_NODE_ID: 1
+            KAFKA_PROCESS_ROLES: 'broker,controller'
+            KAFKA_CONTROLLER_QUORUM_VOTERS: '1@kafka:9093'
+            KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+            KAFKA_LISTENERS: 'PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093'
+            KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:9092'
+            KAFKA_INTER_BROKER_LISTENER_NAME: 'PLAINTEXT'
+            KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER'
+            KAFKA_LOG_DIRS: '/tmp/kraft-combined-logs'
+            KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
+            KAFKA_NUM_PARTITIONS: 3
+        volumes:
+            - kafka-kraft:/var/lib/kafka/data
+        healthcheck:
+            test: ['CMD-SHELL', 'kafka-broker-api-versions --bootstrap-server localhost:9092 || exit 1']
+            interval: 5s
+            timeout: 5s
+            retries: 10
+            start_period: 15s
 
-  app:
-    build: .
-    container_name: medallion-api
-    environment:
-      - GEMINI_API_KEY=${GEMINI_API_KEY:-GEMINI_API_KEY_PLACEHOLDER}
-      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
-      - KAFKA_BROKER=kafka:9092
-      - BRONZE_POST_TOPIC=bronze_reddit_posts
-      - BRONZE_COMMENT_TOPIC=bronze_reddit_comments
-      - BRONZE_METADATA_TOPIC=bronze_metadata
-      - SILVER_POST_TOPIC=silver_reddit_posts
-      - SILVER_COMMENT_TOPIC=silver_reddit_comments
-      - GOLD_COMPANY_ANALYTICS_TOPIC=gold_company_analytics
-      - OUT_FILE_PATH=/app/gold_company_analytics.jsonl
-      # Optional: if bronze is refactored to use env for Reddit
-      - REDDIT_CLIENT_ID=${REDDIT_CLIENT_ID:-}
-      - REDDIT_CLIENT_SECRET=${REDDIT_CLIENT_SECRET:-}
-      - REDDIT_USER_AGENT=${REDDIT_USER_AGENT:-Calamity/0.1 by SplendidSurvivor}
-    ports:
-      - '5000:5000'
-    volumes:
-      - ./:/app:cached,z
-    depends_on:
-      kafka:
-        condition: service_healthy
-    restart: unless-stopped
-    command: python app.py
+    app:
+        build: .
+        container_name: medallion-api
+        environment:
+            - GEMINI_API_KEY=${GEMINI_API_KEY:-GEMINI_API_KEY_PLACEHOLDER}
+            - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
+            - KAFKA_BROKER=kafka:9092
+            - BRONZE_POST_TOPIC=bronze_reddit_posts
+            - BRONZE_COMMENT_TOPIC=bronze_reddit_comments
+            - BRONZE_METADATA_TOPIC=bronze_metadata
+            - SILVER_POST_TOPIC=silver_reddit_posts
+            - SILVER_COMMENT_TOPIC=silver_reddit_comments
+            - GOLD_COMPANY_ANALYTICS_TOPIC=gold_company_analytics
+            - OUT_FILE_PATH=/app/gold_company_analytics.jsonl
+            # Optional: if bronze is refactored to use env for Reddit
+            - REDDIT_CLIENT_ID=${REDDIT_CLIENT_ID:-}
+            - REDDIT_CLIENT_SECRET=${REDDIT_CLIENT_SECRET:-}
+            - REDDIT_USER_AGENT=${REDDIT_USER_AGENT:-Calamity/0.1 by SplendidSurvivor}
+        ports:
+            - '5000:5000'
+        volumes:
+            - ./:/app:cached,z
+        depends_on:
+            kafka:
+                condition: service_healthy
+        restart: unless-stopped
+        command: python app.py
 
-  silver-layer:
-    build: .
-    container_name: silver-layer-processor
-    environment:
-      - KAFKA_BROKER=kafka:9092
-      - KAFKA_GROUP_ID=silver-layer-processor
-      - BRONZE_POST_TOPIC=bronze_reddit_posts
-      - BRONZE_COMMENT_TOPIC=bronze_reddit_comments
-      - SILVER_POST_TOPIC=silver_reddit_posts
-      - SILVER_COMMENT_TOPIC=silver_reddit_comments
-    volumes:
-      - ./:/app:cached,z
-    depends_on:
-      kafka:
-        condition: service_healthy
-    restart: unless-stopped
-    command: python silver_layer.py
+    bronze-layer:
+        build: .
+        container_name: bronze-layer-processor
+        environment:
+            - KAFKA_BROKER=kafka:9092
+            - KAFKA_GROUP_ID=bronze-layer-processor
+            - PRAW_API=stfQv-7DgTT_h6kveEkfFw
+            - BRONZE_POST_TOPIC=bronze_reddit_posts
+            - BRONZE_COMMENT_TOPIC=bronze_reddit_comments
+            - BRONZE_METADATA_TOPIC=bronze_reddit_metadata
+        volumes:
+            - ./:/app:cached,z
+        depends_on:
+            kafka:
+                condition: service_healthy
+        restart: unless-stopped
+        command: python bronze_layer.py
 
-  gold-layer:
-    build: .
-    container_name: gold-layer-aggregator
-    environment:
-      - KAFKA_BROKER=kafka:9092
-      - KAFKA_GROUP_ID=gold-layer-aggregator
-      - BRONZE_METADATA_TOPIC=bronze_metadata
-      - SILVER_POST_TOPIC=silver_reddit_posts
-      - SILVER_COMMENT_TOPIC=silver_reddit_comments
-      - GOLD_COMPANY_ANALYTICS_TOPIC=gold_company_analytics
-      - OUT_FILE_PATH=/app/gold_company_analytics.jsonl
-    volumes:
-      - ./:/app:cached,z
-    depends_on:
-      kafka:
-        condition: service_healthy
-    restart: unless-stopped
-    command: python gold_layer.py
+    silver-layer:
+        build: .
+        container_name: silver-layer-processor
+        environment:
+            - KAFKA_BROKER=kafka:9092
+            - KAFKA_GROUP_ID=silver-layer-processor
+            - BRONZE_POST_TOPIC=bronze_reddit_posts
+            - BRONZE_COMMENT_TOPIC=bronze_reddit_comments
+            - SILVER_POST_TOPIC=silver_reddit_posts
+            - SILVER_COMMENT_TOPIC=silver_reddit_comments
+        volumes:
+            - ./:/app:cached,z
+        depends_on:
+            kafka:
+                condition: service_healthy
+        restart: unless-stopped
+        command: python silver_layer.py
+
+    gold-layer:
+        build: .
+        container_name: gold-layer-aggregator
+        environment:
+            - KAFKA_BROKER=kafka:9092
+            - KAFKA_GROUP_ID=gold-layer-aggregator
+            - BRONZE_METADATA_TOPIC=bronze_metadata
+            - SILVER_POST_TOPIC=silver_reddit_posts
+            - SILVER_COMMENT_TOPIC=silver_reddit_comments
+            - GOLD_COMPANY_ANALYTICS_TOPIC=gold_company_analytics
+            - OUT_FILE_PATH=/app/gold_company_analytics.jsonl
+        volumes:
+            - ./:/app:cached,z
+        depends_on:
+            kafka:
+                condition: service_healthy
+        restart: unless-stopped
+        command: python gold_layer.py
 
 volumes:
-  kafka-kraft:
+    kafka-kraft:

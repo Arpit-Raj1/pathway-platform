@@ -4,4 +4,5 @@ confluent-kafka==2.6.0
 google-genai==1.47.0
 requests==2.32.5
 python-dotenv==1.0.0
-pathway==0.26.4
+pathway==0.27.0
+schedule==1.2.2

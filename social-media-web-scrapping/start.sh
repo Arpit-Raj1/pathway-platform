@@ -23,6 +23,11 @@ sleep 2
 
 sleep 2
 
+# Bronze
+python3 bronze_layer.py &
+
+sleep 2
+
 # Silver
 echo "[2/3] Running Silver Layer..."
 python3 silver_layer.py &
