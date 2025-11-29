@@ -1,0 +1,246 @@
+{
+  "version": "1.0",
+  "last_updated": "2025-01-01T00:00:00Z",
+  "companies": [
+    {
+      "id": "IN_INFOSYS",
+      "name": "Infosys Limited",
+      "ticker": "INFY",
+      "sector": "IT Services",
+      "market": "NSE",
+      "description": "Infosys is an Indian multinational IT services and consulting company headquartered in Bangalore. It provides business consulting, technology, engineering, and outsourcing services.",
+      "aliases": ["Infosys", "INFY", "Infy", "Infosys Ltd"],
+      "related_companies": ["IN_TCS", "IN_WIPRO", "IN_HCLTECH", "IN_TECHM"]
+    },
+    {
+      "id": "IN_TCS",
+      "name": "Tata Consultancy Services",
+      "ticker": "TCS",
+      "sector": "IT Services",
+      "market": "NSE",
+      "description": "TCS is an Indian multinational IT services and consulting company. Part of the Tata Group, it is one of the largest IT services companies globally.",
+      "aliases": ["TCS", "Tata Consultancy", "Tata CS", "Tata Consultancy Services"],
+      "related_companies": ["IN_INFOSYS", "IN_WIPRO", "IN_HCLTECH", "IN_TATAMOTORS"]
+    },
+    {
+      "id": "IN_WIPRO",
+      "name": "Wipro Limited",
+      "ticker": "WIPRO",
+      "sector": "IT Services",
+      "market": "NSE",
+      "description": "Wipro is an Indian multinational IT services and consulting company. It provides IT, consulting, and business process services.",
+      "aliases": ["Wipro", "WIPRO", "Wipro Ltd"],
+      "related_companies": ["IN_INFOSYS", "IN_TCS", "IN_HCLTECH", "IN_TECHM"]
+    },
+    {
+      "id": "IN_HCLTECH",
+      "name": "HCL Technologies",
+      "ticker": "HCLTECH",
+      "sector": "IT Services",
+      "market": "NSE",
+      "description": "HCL Technologies is an Indian multinational IT services company. It provides technology solutions and services globally.",
+      "aliases": ["HCL", "HCL Tech", "HCLTECH", "HCL Technologies"],
+      "related_companies": ["IN_INFOSYS", "IN_TCS", "IN_WIPRO", "IN_TECHM"]
+    },
+    {
+      "id": "IN_TECHM",
+      "name": "Tech Mahindra",
+      "ticker": "TECHM",
+      "sector": "IT Services",
+      "market": "NSE",
+      "description": "Tech Mahindra is an Indian multinational IT services and consulting company. Part of the Mahindra Group.",
+      "aliases": ["Tech Mahindra", "TECHM", "TechM"],
+      "related_companies": ["IN_INFOSYS", "IN_TCS", "IN_WIPRO", "IN_HCLTECH"]
+    },
+    {
+      "id": "IN_RELIANCE",
+      "name": "Reliance Industries",
+      "ticker": "RELIANCE",
+      "sector": "Conglomerate",
+      "market": "NSE",
+      "description": "Reliance Industries is an Indian multinational conglomerate. Businesses include energy, petrochemicals, retail, and telecommunications.",
+      "aliases": ["Reliance", "RIL", "Reliance Industries", "Jio"],
+      "related_companies": ["IN_ADANI", "IN_TATA", "IN_BHARTIARTL"]
+    },
+    {
+      "id": "IN_ADANI",
+      "name": "Adani Enterprises",
+      "ticker": "ADANIENT",
+      "sector": "Conglomerate",
+      "market": "NSE",
+      "description": "Adani Enterprises is the flagship company of the Adani Group. Businesses include infrastructure, energy, and logistics.",
+      "aliases": ["Adani", "Adani Enterprises", "ADANIENT", "Adani Group"],
+      "related_companies": ["IN_RELIANCE", "IN_ADANIPORTS", "IN_ADANIGREEN"]
+    },
+    {
+      "id": "IN_HDFC",
+      "name": "HDFC Bank",
+      "ticker": "HDFCBANK",
+      "sector": "Banking",
+      "market": "NSE",
+      "description": "HDFC Bank is an Indian banking and financial services company. One of the largest private sector banks in India.",
+      "aliases": ["HDFC", "HDFC Bank", "HDFCBANK"],
+      "related_companies": ["IN_ICICI", "IN_SBI", "IN_KOTAK", "IN_AXISBANK"]
+    },
+    {
+      "id": "IN_ICICI",
+      "name": "ICICI Bank",
+      "ticker": "ICICIBANK",
+      "sector": "Banking",
+      "market": "NSE",
+      "description": "ICICI Bank is an Indian multinational banking and financial services company.",
+      "aliases": ["ICICI", "ICICI Bank", "ICICIBANK"],
+      "related_companies": ["IN_HDFC", "IN_SBI", "IN_KOTAK", "IN_AXISBANK"]
+    },
+    {
+      "id": "IN_SBI",
+      "name": "State Bank of India",
+      "ticker": "SBIN",
+      "sector": "Banking",
+      "market": "NSE",
+      "description": "State Bank of India is an Indian public sector bank and financial services company. Largest bank in India.",
+      "aliases": ["SBI", "State Bank", "SBIN", "State Bank of India"],
+      "related_companies": ["IN_HDFC", "IN_ICICI", "IN_PNB", "IN_BOB"]
+    },
+    {
+      "id": "IN_KOTAK",
+      "name": "Kotak Mahindra Bank",
+      "ticker": "KOTAKBANK",
+      "sector": "Banking",
+      "market": "NSE",
+      "description": "Kotak Mahindra Bank is an Indian private sector bank.",
+      "aliases": ["Kotak", "Kotak Bank", "KOTAKBANK", "Kotak Mahindra"],
+      "related_companies": ["IN_HDFC", "IN_ICICI", "IN_SBI", "IN_AXISBANK"]
+    },
+    {
+      "id": "IN_TATAMOTORS",
+      "name": "Tata Motors",
+      "ticker": "TATAMOTORS",
+      "sector": "Automotive",
+      "market": "NSE",
+      "description": "Tata Motors is an Indian multinational automotive manufacturing company. Part of the Tata Group.",
+      "aliases": ["Tata Motors", "TATAMOTORS", "Tata Auto", "JLR", "Jaguar Land Rover"],
+      "related_companies": ["IN_MARUTI", "IN_MNM", "IN_EICHERMOT", "IN_TCS"]
+    },
+    {
+      "id": "IN_MARUTI",
+      "name": "Maruti Suzuki",
+      "ticker": "MARUTI",
+      "sector": "Automotive",
+      "market": "NSE",
+      "description": "Maruti Suzuki is an Indian automobile manufacturer. Largest car manufacturer in India.",
+      "aliases": ["Maruti", "Maruti Suzuki", "MARUTI", "Suzuki India"],
+      "related_companies": ["IN_TATAMOTORS", "IN_MNM", "IN_EICHERMOT"]
+    },
+    {
+      "id": "IN_BHARTIARTL",
+      "name": "Bharti Airtel",
+      "ticker": "BHARTIARTL",
+      "sector": "Telecommunications",
+      "market": "NSE",
+      "description": "Bharti Airtel is an Indian multinational telecommunications services company.",
+      "aliases": ["Airtel", "Bharti Airtel", "BHARTIARTL"],
+      "related_companies": ["IN_RELIANCE", "IN_IDEA", "IN_TATACOMM"]
+    },
+    {
+      "id": "US_AAPL",
+      "name": "Apple Inc.",
+      "ticker": "AAPL",
+      "sector": "Technology",
+      "market": "NASDAQ",
+      "description": "Apple Inc. designs, manufactures, and markets smartphones, computers, tablets, wearables, and accessories.",
+      "aliases": ["Apple", "AAPL", "iPhone", "Mac", "iPad"],
+      "related_companies": ["US_MSFT", "US_GOOGL", "US_AMZN", "US_META"]
+    },
+    {
+      "id": "US_MSFT",
+      "name": "Microsoft Corporation",
+      "ticker": "MSFT",
+      "sector": "Technology",
+      "market": "NASDAQ",
+      "description": "Microsoft Corporation develops and licenses software, services, devices, and solutions worldwide.",
+      "aliases": ["Microsoft", "MSFT", "Windows", "Azure", "Office"],
+      "related_companies": ["US_AAPL", "US_GOOGL", "US_AMZN", "US_CRM"]
+    },
+    {
+      "id": "US_GOOGL",
+      "name": "Alphabet Inc.",
+      "ticker": "GOOGL",
+      "sector": "Technology",
+      "market": "NASDAQ",
+      "description": "Alphabet Inc. is a holding company that operates Google and other businesses.",
+      "aliases": ["Google", "Alphabet", "GOOGL", "GOOG", "YouTube", "Android"],
+      "related_companies": ["US_AAPL", "US_MSFT", "US_META", "US_AMZN"]
+    },
+    {
+      "id": "US_AMZN",
+      "name": "Amazon.com Inc.",
+      "ticker": "AMZN",
+      "sector": "E-Commerce",
+      "market": "NASDAQ",
+      "description": "Amazon.com Inc. engages in retail and cloud computing services through AWS.",
+      "aliases": ["Amazon", "AMZN", "AWS", "Prime"],
+      "related_companies": ["US_MSFT", "US_GOOGL", "US_WMT", "US_SHOP"]
+    },
+    {
+      "id": "US_META",
+      "name": "Meta Platforms Inc.",
+      "ticker": "META",
+      "sector": "Technology",
+      "market": "NASDAQ",
+      "description": "Meta Platforms Inc. operates Facebook, Instagram, WhatsApp, and develops metaverse technologies.",
+      "aliases": ["Meta", "Facebook", "META", "Instagram", "WhatsApp"],
+      "related_companies": ["US_GOOGL", "US_SNAP", "US_PINS", "US_TWTR"]
+    },
+    {
+      "id": "US_TSLA",
+      "name": "Tesla Inc.",
+      "ticker": "TSLA",
+      "sector": "Automotive",
+      "market": "NASDAQ",
+      "description": "Tesla Inc. designs, develops, manufactures, and sells electric vehicles and energy storage systems.",
+      "aliases": ["Tesla", "TSLA", "Elon Musk", "Model S", "Model 3", "Cybertruck"],
+      "related_companies": ["US_RIVN", "US_LCID", "US_F", "US_GM", "US_NIO"]
+    },
+    {
+      "id": "US_NVDA",
+      "name": "NVIDIA Corporation",
+      "ticker": "NVDA",
+      "sector": "Semiconductors",
+      "market": "NASDAQ",
+      "description": "NVIDIA Corporation designs and manufactures GPUs and AI computing platforms.",
+      "aliases": ["NVIDIA", "NVDA", "GeForce", "RTX", "CUDA"],
+      "related_companies": ["US_AMD", "US_INTC", "US_QCOM", "US_AVGO"]
+    },
+    {
+      "id": "US_AMD",
+      "name": "Advanced Micro Devices",
+      "ticker": "AMD",
+      "sector": "Semiconductors",
+      "market": "NASDAQ",
+      "description": "AMD designs and manufactures computer processors and graphics technologies.",
+      "aliases": ["AMD", "Ryzen", "Radeon", "EPYC"],
+      "related_companies": ["US_NVDA", "US_INTC", "US_QCOM", "US_AVGO"]
+    },
+    {
+      "id": "US_JPM",
+      "name": "JPMorgan Chase & Co.",
+      "ticker": "JPM",
+      "sector": "Banking",
+      "market": "NYSE",
+      "description": "JPMorgan Chase is an American multinational investment bank and financial services company.",
+      "aliases": ["JPMorgan", "JP Morgan", "JPM", "Chase"],
+      "related_companies": ["US_BAC", "US_GS", "US_MS", "US_C"]
+    },
+    {
+      "id": "US_V",
+      "name": "Visa Inc.",
+      "ticker": "V",
+      "sector": "Financial Services",
+      "market": "NYSE",
+      "description": "Visa Inc. operates a global payments technology network.",
+      "aliases": ["Visa", "V"],
+      "related_companies": ["US_MA", "US_PYPL", "US_AXP"]
+    }
+  ]
+}

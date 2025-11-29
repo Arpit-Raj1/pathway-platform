@@ -1,0 +1,228 @@
+{
+  "version": "1.0",
+  "last_updated": "2025-01-01T00:00:00Z",
+  "companies": [
+    {
+      "company_name": "Adani Enterprises Ltd.",
+      "industry": "Metals & Mining",
+      "symbol": "ADANIENT",
+      "series": "EQ",
+      "isin": "INE423A01024",
+      "linked_subreddits": ["Adani", "AdaniGroup", "AdaniStock"]
+    },
+    {
+      "company_name": "Adani Ports and Special Economic Zone Ltd.",
+      "industry": "Services",
+      "symbol": "ADANIPORTS",
+      "series": "EQ",
+      "isin": "INE742F01042",
+      "linked_subreddits": ["Adani", "AdaniGroup", "AdaniStock"]
+    },
+    {
+      "company_name": "Apollo Hospitals Enterprise Ltd.",
+      "industry": "Healthcare",
+      "symbol": "APOLLOHOSP",
+      "series": "EQ",
+      "isin": "INE437A01024",
+      "linked_subreddits": []
+    },
+    {
+      "company_name": "Asian Paints Ltd.",
+      "industry": "Consumer Durables",
+      "symbol": "ASIANPAINT",
+      "series": "EQ",
+      "isin": "INE021A01026",
+      "linked_subreddits": []
+    },
+    {
+      "company_name": "Axis Bank Ltd.",
+      "industry": "Financial Services",
+      "symbol": "AXISBANK",
+      "series": "EQ",
+      "isin": "INE238A01034",
+      "linked_subreddits": ["HDFCBank", "ICICIBank", "KotakBank"]
+    },
+    {
+      "company_name": "Bajaj Auto Ltd.",
+      "industry": "Automobile and Auto Components",
+      "symbol": "BAJAJ-AUTO",
+      "series": "EQ",
+      "isin": "INE917I01010",
+      "linked_subreddits": ["TataMotors", "TeslaMotors", "NIO_Stock"]
+    },
+    {
+      "company_name": "Bajaj Finance Ltd.",
+      "industry": "Financial Services",
+      "symbol": "BAJFINANCE",
+      "series": "EQ",
+      "isin": "INE296A01032",
+      "linked_subreddits": ["Fintech"]
+    },
+    {
+      "company_name": "Bajaj Finserv Ltd.",
+      "industry": "Financial Services",
+      "symbol": "BAJAJFINSV",
+      "series": "EQ",
+      "isin": "INE918I01026",
+      "linked_subreddits": ["Fintech"]
+    },
+    {
+      "company_name": "Bharat Electronics Ltd.",
+      "industry": "Capital Goods",
+      "symbol": "BEL",
+      "series": "EQ",
+      "isin": "INE263A01024",
+      "linked_subreddits": []
+    },
+    {
+      "company_name": "Bharti Airtel Ltd.",
+      "industry": "Telecommunication",
+      "symbol": "BHARTIARTL",
+      "series": "EQ",
+      "isin": "INE397D01024",
+      "linked_subreddits": ["RelianceIndustries"]
+    },
+    {
+      "company_name": "Cipla Ltd.",
+      "industry": "Healthcare",
+      "symbol": "CIPLA",
+      "series": "EQ",
+      "isin": "INE059A01026",
+      "linked_subreddits": []
+    },
+    {
+      "company_name": "Coal India Ltd.",
+      "industry": "Oil Gas & Consumable Fuels",
+      "symbol": "COALINDIA",
+      "series": "EQ",
+      "isin": "INE522F01014",
+      "linked_subreddits": ["energy", "oil"]
+    },
+    {
+      "company_name": "HDFC Bank Ltd.",
+      "industry": "Financial Services",
+      "symbol": "HDFCBANK",
+      "series": "EQ",
+      "isin": "INE040A01034",
+      "linked_subreddits": ["HDFCBank", "ICICIBank", "KotakBank", "SBI"]
+    },
+    {
+      "company_name": "ICICI Bank Ltd.",
+      "industry": "Financial Services",
+      "symbol": "ICICIBANK",
+      "series": "EQ",
+      "isin": "INE090A01021",
+      "linked_subreddits": ["ICICIBank", "HDFCBank", "KotakBank"]
+    },
+    {
+      "company_name": "Infosys Ltd.",
+      "industry": "Information Technology",
+      "symbol": "INFY",
+      "series": "EQ",
+      "isin": "INE009A01021",
+      "linked_subreddits": ["Infosys", "TCS", "Wipro"]
+    },
+    {
+      "company_name": "Tata Consultancy Services Ltd.",
+      "industry": "Information Technology",
+      "symbol": "TCS",
+      "series": "EQ",
+      "isin": "INE467B01029",
+      "linked_subreddits": ["TCS", "Infosys", "Wipro"]
+    },
+    {
+      "company_name": "Reliance Industries Ltd.",
+      "industry": "Oil Gas & Consumable Fuels",
+      "symbol": "RELIANCE",
+      "series": "EQ",
+      "isin": "INE002A01018",
+      "linked_subreddits": ["RelianceIndustries", "JioFinancial", "energy", "oil"]
+    },
+    {
+      "company_name": "Tata Motors Passenger Vehicles Ltd.",
+      "industry": "Automobile and Auto Components",
+      "symbol": "TMPV",
+      "series": "EQ",
+      "isin": "INE155A01022",
+      "linked_subreddits": ["TataMotors", "TeslaMotors", "NIO_Stock", "EVs"]
+    },
+    {
+      "company_name": "Tech Mahindra Ltd.",
+      "industry": "Information Technology",
+      "symbol": "TECHM",
+      "series": "EQ",
+      "isin": "INE669C01036",
+      "linked_subreddits": ["TCS", "Wipro", "Infosys"]
+    },
+    {
+      "company_name": "Wipro Ltd.",
+      "industry": "Information Technology",
+      "symbol": "WIPRO",
+      "series": "EQ",
+      "isin": "INE075A01022",
+      "linked_subreddits": ["Wipro", "Infosys", "TCS"]
+    }
+  ],
+  "subreddits": [
+    "stocks",
+    "investing",
+    "StockMarket",
+    "Finance",
+    "business",
+    "economics",
+    "finance_news",
+    "economicnews",
+    "securityanalysis",
+    "ValueInvesting",
+    "Daytrading",
+    "options",
+    "trading",
+    "technicalanalysis",
+    "optionstrading",
+    "AlgoTrading",
+    "forex",
+    "wallstreetbets",
+    "superstonk",
+    "investing_discussion",
+    "StockMarketIndia",
+    "IndianStockMarket",
+    "IndiaInvestments",
+    "IndianStreetBets",
+    "NSEIndia",
+    "BSEIndia",
+    "IndianEconomy",
+    "EVs",
+    "ElectricVehicles",
+    "renewableenergy",
+    "oil",
+    "energy",
+    "fintech",
+    "cryptocurrency",
+    "RelianceIndustries",
+    "TataMotors",
+    "HDFCBank",
+    "Infosys",
+    "Wipro",
+    "IRCTC",
+    "AdaniGroup",
+    "Adani",
+    "AdaniStock",
+    "Paytm",
+    "ZomatoIPO",
+    "Nykaa",
+    "KotakBank",
+    "HDFC",
+    "ICICIBank",
+    "SBI",
+    "TeslaMotors",
+    "Apple",
+    "Microsoft",
+    "AmazonStock",
+    "Meta",
+    "NVDA",
+    "AMD_Stock",
+    "Google",
+    "NIO_Stock",
+    "Disney"
+  ]
+}
