@@ -103,6 +103,7 @@ services:
             - SILVER_POST_TOPIC=silver_reddit_posts
             - SILVER_COMMENT_TOPIC=silver_reddit_comments
             - GOLD_COMPANY_ANALYTICS_TOPIC=gold_company_analytics
+            - GOLD_SECTOR_TOPIC=gold_sector_analytics
             - OUT_FILE_PATH=/app/gold_company_analytics.jsonl
         volumes:
             - ./:/app:cached,z
@@ -112,5 +113,37 @@ services:
         restart: unless-stopped
         command: python gold_layer.py
 
+    qdrant:
+        image: qdrant/qdrant:latest
+        container_name: qdrant-social-media
+        ports:
+            - '6333:6333'
+            - '6334:6334'
+        volumes:
+            - qdrant-storage:/qdrant/storage
+        restart: unless-stopped
+
+    qdrant-pipeline:
+        build: .
+        container_name: qdrant-ingestion-pipeline
+        environment:
+            - KAFKA_BROKER=kafka:9092
+            - GOLD_SECTOR_TOPIC=gold_sector_analytics
+            - QDRANT_HOST=qdrant
+            - QDRANT_PORT=6333
+            - QDRANT_COLLECTION=social_media_analytics
+        volumes:
+            - ./:/app:cached,z
+        depends_on:
+            kafka:
+                condition: service_healthy
+            qdrant:
+                condition: service_started
+            gold-layer:
+                condition: service_started
+        restart: unless-stopped
+        command: python qdrant_pipeline.py
+
 volumes:
     kafka-kraft:
+    qdrant-storage:
