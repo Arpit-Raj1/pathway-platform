@@ -1,8 +1,14 @@
 import os
+import time
+import yaml
 from kiteconnect import KiteConnect
 from datetime import datetime, timedelta
 from pymongo import MongoClient, UpdateOne
 from dotenv import load_dotenv
+
+with open('config.yaml', 'r') as file:
+    config = yaml.safe_load(file)
+
 
 load_dotenv()
 
@@ -27,9 +33,14 @@ def fetch_and_store_historical(kite, stocks, start_date, end_date):
             print(f"Collection is empty for {stock['symbol']}. Writing new data...")
 
         print(f"Fetching {stock['symbol']} from {start_date} to {end_date}...")
-        data = kite.historical_data(
-            stock['token'], start_date.strftime("%Y-%m-%d"), end_date.strftime("%Y-%m-%d"), interval="day"
-        )
+        try:
+            data = kite.historical_data(
+                stock['token'], start_date.strftime("%Y-%m-%d"), end_date.strftime("%Y-%m-%d"), interval="day"
+            )
+        except Exception as e:
+            print(f"Error fetching {stock['symbol']}: {e}")
+            time.sleep(2)
+            continue
         print(f"Fetched {len(data)} records for {stock['symbol']}")
 
         if data:
@@ -49,18 +60,14 @@ def fetch_and_store_historical(kite, stocks, start_date, end_date):
             if bulk_ops:
                 result = collection.bulk_write(bulk_ops)
                 print(f"Upserted {result.upserted_count} documents, Modified {result.modified_count} documents")
+        time.sleep(2)
 
     print("Historical data fetching and storing complete.")
 
 def main():
     kite = KiteConnect(api_key=API_KEY)
     kite.set_access_token(ACCESS_TOKEN)
-
-    stocks = [
-        {"token": 408065, "symbol": "INFY"},
-        {"token": 256265, "symbol": "NIFTY50"}
-    ]
-
+    stocks = config["stocks"]
     end_date = datetime.now().date()
     start_date = end_date - timedelta(days=5*365)
 

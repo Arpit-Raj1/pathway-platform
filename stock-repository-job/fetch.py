@@ -3,6 +3,11 @@ from kiteconnect import KiteConnect
 from pymongo import MongoClient, UpdateOne
 from datetime import datetime, timedelta
 from dotenv import load_dotenv
+import yaml
+
+with open('config.yaml', 'r') as file:
+    config = yaml.safe_load(file)
+
 
 load_dotenv()
 
@@ -46,10 +51,7 @@ def main():
     kite = KiteConnect(api_key=API_KEY)
     kite.set_access_token(ACCESS_TOKEN)
 
-    stocks = [
-        {"token": 738561, "symbol": "RELIANCE"},
-        {"token": 5633, "symbol": "TCS"},
-    ]
+    stocks = config["stocks"]
 
     yesterday = datetime.now().date() - timedelta(days=1)
     fetch_and_store_daily(kite, stocks, yesterday)

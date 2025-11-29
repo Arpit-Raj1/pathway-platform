@@ -1,0 +1,201 @@
+stocks:
+  - token: 128008708
+    symbol: BAJFINANCE
+  - token: 128012548
+    symbol: BEL
+  - token: 128022276
+    symbol: CIPLA
+  - token: 128028676
+    symbol: SBIN
+  - token: 128029188
+    symbol: TITAN
+  - token: 128031748
+    symbol: DRREDDY
+  - token: 128046084
+    symbol: HDFCBANK
+  - token: 128053508
+    symbol: INFY
+  - token: 128058372
+    symbol: JSWSTEEL
+  - token: 128063236
+    symbol: KOTAKBANK
+  - token: 128064260
+    symbol: TRENT
+  - token: 128076804
+    symbol: GRASIM
+  - token: 128079876
+    symbol: ONGC
+  - token: 128083204
+    symbol: RELIANCE
+  - token: 128112644
+    symbol: HINDALCO
+  - token: 128120324
+    symbol: TATASTEEL
+  - token: 128130564
+    symbol: LT
+  - token: 128133124
+    symbol: M&M
+  - token: 128145924
+    symbol: TMPV
+  - token: 128178180
+    symbol: HINDUNILVR
+  - token: 128202244
+    symbol: NESTLEIND
+  - token: 128204804
+    symbol: TATACONSUM
+  - token: 128209924
+    symbol: ASIANPAINT
+  - token: 128224004
+    symbol: ITC
+  - token: 129331204
+    symbol: EICHERMOT
+  - token: 129967364
+    symbol: WIPRO
+  - token: 130270468
+    symbol: APOLLOHOSP
+  - token: 130871812
+    symbol: SHRIRAMFIN
+  - token: 131225348
+    symbol: ADANIENT
+  - token: 134327044
+    symbol: SUNPHARMA
+  - token: 136236548
+    symbol: ICICIBANK
+  - token: 136247044
+    symbol: AXISBANK
+  - token: 136263940
+    symbol: HCLTECH
+  - token: 136308228
+    symbol: BHARTIARTL
+  - token: 136320004
+    symbol: MARUTI
+  - token: 136329732
+    symbol: ULTRACEMCO
+  - token: 136330244
+    symbol: TCS
+  - token: 136334084
+    symbol: NTPC
+  - token: 136385284
+    symbol: TECHM
+  - token: 136421892
+    symbol: POWERGRID
+  - token: 136427780
+    symbol: ADANIPORTS
+  - token: 136442116
+    symbol: BAJAJ-AUTO
+  - token: 136442372
+    symbol: BAJAJFINSV
+  - token: 136519172
+    symbol: COALINDIA
+  - token: 138098692
+    symbol: INDIGO
+  - token: 138424068
+    symbol: SBILIFE
+  - token: 138438916
+    symbol: HDFCLIFE
+  - token: 139064324
+    symbol: MAXHEALTH
+  - token: 139089924
+    symbol: ETERNAL
+  - token: 139248644
+    symbol: JIOFIN
+  - token: 6401
+    symbol: ADANIENT
+  - token: 40193
+    symbol: APOLLOHOSP
+  - token: 60417
+    symbol: ASIANPAINT
+  - token: 81153
+    symbol: BAJFINANCE
+  - token: 98049
+    symbol: BEL
+  - token: 119553
+    symbol: HDFCLIFE
+  - token: 177665
+    symbol: CIPLA
+  - token: 225537
+    symbol: DRREDDY
+  - token: 232961
+    symbol: EICHERMOT
+  - token: 315393
+    symbol: GRASIM
+  - token: 341249
+    symbol: HDFCBANK
+  - token: 348929
+    symbol: HINDALCO
+  - token: 356865
+    symbol: HINDUNILVR
+  - token: 408065
+    symbol: INFY
+  - token: 424961
+    symbol: ITC
+  - token: 492033
+    symbol: KOTAKBANK
+  - token: 502785
+    symbol: TRENT
+  - token: 519937
+    symbol: M&M
+  - token: 633601
+    symbol: ONGC
+  - token: 738561
+    symbol: RELIANCE
+  - token: 779521
+    symbol: SBIN
+  - token: 857857
+    symbol: SUNPHARMA
+  - token: 878593
+    symbol: TATACONSUM
+  - token: 884737
+    symbol: TMPV
+  - token: 895745
+    symbol: TATASTEEL
+  - token: 897537
+    symbol: TITAN
+  - token: 969473
+    symbol: WIPRO
+  - token: 1102337
+    symbol: SHRIRAMFIN
+  - token: 1270529
+    symbol: ICICIBANK
+  - token: 1304833
+    symbol: ETERNAL
+  - token: 1510401
+    symbol: AXISBANK
+  - token: 1850625
+    symbol: HCLTECH
+  - token: 2714625
+    symbol: BHARTIARTL
+  - token: 2815745
+    symbol: MARUTI
+  - token: 2865921
+    symbol: INDIGO
+  - token: 2939649
+    symbol: LT
+  - token: 2952193
+    symbol: ULTRACEMCO
+  - token: 2953217
+    symbol: TCS
+  - token: 2977281
+    symbol: NTPC
+  - token: 3001089
+    symbol: JSWSTEEL
+  - token: 3465729
+    symbol: TECHM
+  - token: 3834113
+    symbol: POWERGRID
+  - token: 3861249
+    symbol: ADANIPORTS
+  - token: 4267265
+    symbol: BAJAJ-AUTO
+  - token: 4268801
+    symbol: BAJAJFINSV
+  - token: 4598529
+    symbol: NESTLEIND
+  - token: 4644609
+    symbol: JIOFIN
+  - token: 5215745
+    symbol: COALINDIA
+  - token: 5582849
+    symbol: SBILIFE
+  - token: 5728513
+    symbol: MAXHEALTH

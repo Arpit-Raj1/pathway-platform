@@ -51,6 +51,8 @@ python-dateutil==2.9.0.post0
     # via kiteconnect
 python-dotenv==1.2.1
     # via dotenv
+pyyaml==6.0.3
+    # via stock-repository-job (pyproject.toml)
 requests==2.32.5
     # via kiteconnect
 service-identity==24.2.0
