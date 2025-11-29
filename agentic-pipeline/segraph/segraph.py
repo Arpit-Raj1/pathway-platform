@@ -1,6 +1,6 @@
 import os
-import mcp_client as mcpc
-from tools.search_tool import web_search
+from . import mcp_client as mcpc
+from .tools.search_tool import web_search
 from langchain_openai import ChatOpenAI
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import AIMessage, ToolMessage
