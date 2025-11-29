@@ -244,6 +244,8 @@ def build_readable_post(
         "primary_companies": primary_details,
         "related_companies": affected_details,
     }
+
+    # print(post)
     return json.dumps(post)
 
 
@@ -302,6 +304,7 @@ def build_human_readable_sector(
                                 "posted_at": post["posted_at"],
                             }
                         )
+                        # print(companies[cid]["posts"][-1].url)
                         companies[cid]["metrics"]["total_posts"] += 1
                         companies[cid]["metrics"]["total_engagement"] += post[
                             "engagement"
@@ -344,6 +347,9 @@ def build_human_readable_sector(
         "top_posts": posts[:50],  # Top 50 posts across sector
         "generated_at": datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC"),
     }
+
+    # print(output)
+
     return json.dumps(output)
 
 
