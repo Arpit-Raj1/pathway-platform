@@ -349,7 +349,7 @@ class SEGraph:
 
 if __name__ == "__main__":
     print("Enter Model 1-> OpenAI, 2-> Gemini")
-    ch = int(input())
+    ch = 1
 
     if(ch==1):
         api_key = os.getenv("OPENAI_API_KEY")
