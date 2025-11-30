@@ -1,10 +1,13 @@
 # Requirements for gold pipeline (extends base)
-# Includes embeddings and vector database dependencies
+# Includes embeddings and Pathway vector store dependencies
 -r requirements-base.txt
 
-# Vector database
-qdrant-client>=1.7.0
+# Pathway VectorStoreServer is included in the base pathway image
+# but we need the llm xpack for VectorStoreServer
 
 # Embeddings (will pull in PyTorch - use CPU version to save space)
 sentence-transformers>=2.2.0
 rapidfuzz>=3.0.0
+
+# Required by pathway.xpacks.llm parsers
+pdf2image>=1.16.0

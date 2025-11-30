@@ -1,10 +1,18 @@
-#pathway>=0.13.0
+# Pathway for real-time data processing and vector store
+pathway>=0.13.0
+
+# Kafka
 confluent-kafka>=2.3.0
 kafka-python>=2.0.2
+
+# HTTP and utilities
 requests>=2.31.0
 python-dotenv>=1.0.0
 pandas>=2.1.0
 pyyaml>=6.0.1
-qdrant-client>=1.7.0
+
+# Embeddings for Pathway VectorStoreServer
 sentence-transformers>=2.2.0
+
+# Fuzzy matching for company tagging
 rapidfuzz>=3.0.0

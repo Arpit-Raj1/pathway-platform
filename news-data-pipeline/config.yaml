@@ -20,10 +20,11 @@ pipeline:
   autocommit_duration_ms: 1000
   session_timeout_ms: 6000
 
-qdrant:
-  host: "qdrant"
-  port: 6333
-  collection_name: "gdelt_news_events"
-  vector_size: 384  # all-MiniLM-L6-v2 embedding dimension
-  distance: "Cosine"
+# Pathway Vector Store settings (replaces Qdrant)
+pathway:
+  host: "0.0.0.0"
+  port: 8765
   embedding_model: "all-MiniLM-L6-v2"
+  cache_dir: "./Cache"
+  # Embedding dimension for all-MiniLM-L6-v2
+  vector_size: 384

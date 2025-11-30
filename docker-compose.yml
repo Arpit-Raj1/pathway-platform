@@ -221,19 +221,52 @@ services:
       - kafka-network
     restart: unless-stopped
 
-  qdrant:
-    image: qdrant/qdrant:latest
-    container_name: qdrant
+  # Pathway Vector Store for News Pipeline (replaces Qdrant)
+  news-gold-pipeline:
+    build:
+      context: ./news-data-pipeline
+      dockerfile: Dockerfile.gold
+    container_name: gdelt-gold-pipeline
     ports:
-      - "6333:6333"
-      - "6334:6334"
+      - "8765:8765"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_BROKER: kafka:9092
+      ENRICHED_GDELT_TOPIC: enriched_gdelt_events
+      VECTOR_STORE_HOST: 0.0.0.0
+      VECTOR_STORE_PORT: 8765
+      EMBEDDING_MODEL: all-MiniLM-L6-v2
+      CACHE_DIR: /data/cache
+    command: python pathway_vector_pipeline.py
     volumes:
-      - ./data/qdrant_storage:/qdrant/storage
+      - ./data:/data
     networks:
       - kafka-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8765/v1/statistics || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
 
-  # news-gold-pipeline:
+  # # Old Qdrant configuration (replaced with Pathway VectorStoreServer)
+  # qdrant:
+  #   image: qdrant/qdrant:latest
+  #   container_name: qdrant
+  #   ports:
+  #     - "6333:6333"
+  #     - "6334:6334"
+  #   volumes:
+  #     - ./data/qdrant_storage:/qdrant/storage
+  #   networks:
+  #     - kafka-network
+  #   restart: unless-stopped
+
+  # # Old gold pipeline with Qdrant (replaced with pathway_vector_pipeline.py)
+  # news-gold-pipeline-qdrant:
   #   build:
   #     context: ./news-data-pipeline
   #     dockerfile: Dockerfile
@@ -267,7 +300,7 @@ services:
   #     BLOCK_MEDIA: ${BLOCK_MEDIA}
   #   networks:
   #     - backend
-  #
+  
   # firecrawl-api:
   #   <<: *common-service
   #   environment:
