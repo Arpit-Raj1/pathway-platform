@@ -184,12 +184,6 @@ def accumulator(state:AgentState,model,curr_tokens,depth,tool_map):
         Research so far:
         {state['research']}
 
-        Web Search Results:
-        {web_data}
-
-        AVAILABLE TOOLS: 
-        {available_tools}
-
         Your goal:
         - Write a concise, factual, and insight-dense answer.
         - Prefer short paragraphs over long ones.
