@@ -22,7 +22,6 @@ async def main():
         logger.info(f"                          {tools}")
 
     async with client:
-        timestamp_ms = 1762273935000
         result = await client.call_tool(name="get_olhc_and_prediction", arguments={'ticker': 'AAPL',})
 
         logger.info(f"                              AWAIT COMPLETED")

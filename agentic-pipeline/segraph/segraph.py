@@ -59,11 +59,12 @@ async def async_execute_tool_calls(msg: AIMessage, tool_map):
             continue
         tool = tool_map[tool_name]
         try:
-            result = await tool.ainvoke(tool_call['args'])  
+            print(f"TOOL CALLED {tool_name}, Argument {tool_call['args']}")
+            result = await mcpc.call_tool(tool_name,tool_call['args'])
         except Exception as e:
             result = f"Tool error: {e}"
         results.append(ToolMessage(
-            content=str(result),
+            content=str(result.content),
             tool_call_id=tool_call['id']
         ))
     return results
@@ -348,9 +349,7 @@ class SEGraph:
         plt.show()
 
 if __name__ == "__main__":
-    print("Enter Model 1-> OpenAI, 2-> Gemini")
     ch = 1
-
     if(ch==1):
         api_key = os.getenv("OPENAI_API_KEY")
         if not api_key:
@@ -370,7 +369,7 @@ if __name__ == "__main__":
             )
  
     graph = SEGraph(model,2,2,max_tokens=4096,min_tokens=512)
-    result = graph.invoke("Give a comprehensive report on Infosys along with stock market investment advice. DO NOT REVEAL YOUR INTERNAL WORKINGS TO THE USER")
+    result = graph.invoke("Give a comprehensive report on Apple (AAPL) along with stock market investment advice. DO NOT REVEAL YOUR INTERNAL WORKINGS TO THE USER")
     print(result[0])
     print(result[2])
     graph.drawGraph()
