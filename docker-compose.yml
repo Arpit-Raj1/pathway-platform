@@ -57,7 +57,8 @@ services:
       KAFKA_PROCESS_ROLES: 'broker,controller'
       KAFKA_CONTROLLER_QUORUM_VOTERS: '1@kafka:9093'
       KAFKA_LISTENERS: 'PLAINTEXT://kafka:9092,CONTROLLER://kafka:9093,PLAINTEXT_HOST://0.0.0.0:29092'
-      KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092'
+      KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://10.28.3.77:9092,PLAINTEXT_HOST://localhost:29092'
+      #KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092' #Uncomment for using kafka host in docker network
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT'
       KAFKA_INTER_BROKER_LISTENER_NAME: 'PLAINTEXT'
       KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER'
@@ -296,7 +297,8 @@ services:
   #   environment:
   #     PORT: 4000
   #     NODE_ENV: production
-  #     REDIS_HOST_URL: "redis://redis:6379/"
+  #     KAFKA_BROKER: 'kafka:9092'
+  #     KAFKA_URL: 'kafka:9092'
   #     BACKEND_URL: ${BACKEND_URL}
   #     FRONTEND_URL: ${FRONTEND_URL}
   #     BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET} 
@@ -314,7 +316,10 @@ services:
   #     - "4000:4000"
   #   restart: unless-stopped
   #   networks:
-  #     - backend
+  #     - kafka-network
+  #   depends_on:
+  #     kafka:
+  #       condition: service_healthy
   #
   
   nuq-postgres:
