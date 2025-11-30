@@ -35,6 +35,7 @@ rdkafka_settings = {
     "security.protocol": "plaintext",
     "group.id": os.environ.get('KAFKA_GROUP_ID', config['kafka']['group_id'] + '-gold'),
     "session.timeout.ms": str(config['pipeline']['session_timeout_ms']),
+    "auto.offset.reset": "earliest",
 }
 
 ENRICHED_TOPIC = os.environ.get('ENRICHED_GDELT_TOPIC', config['kafka']['enriched_topic'])
@@ -131,39 +132,50 @@ def store_in_qdrant(
     """
     Store enriched event in Qdrant vector database.
     
-    Creates embeddings from article content and stores with rich metadata
-    for RAG applications including tags, datetime, location, sentiment,
-    and company categorization.
+    Creates embeddings from article content (or event metadata if no content)
+    and stores with rich metadata for RAG applications including tags, 
+    datetime, location, sentiment, and company categorization.
     """
     try:
-        # Skip if no article content
-        if not article_context or article_context.strip() == "":
-            logger.warning(f"Skipping event {event_id} - no article content")
-            return False
-        
         # Parse tags from JSON string
         try:
             tags_list = json.loads(article_tags) if article_tags else []
         except:
             tags_list = []
         
-        # Tag article with company mentions
-        company_tags = company_tagger.tag_article(
-            title=article_title or "",
-            content=article_context,
-            include_sector_related=True,
-            include_fuzzy=True
-        )
-        company_payload = create_qdrant_filter_payload(company_tags)
+        # Determine what text to use for embedding
+        has_article_content = article_context and article_context.strip() != ""
         
-        if company_tags['has_company_mention']:
-            logger.info(
-                f"Event {event_id} tagged with companies: "
-                f"{company_tags['primary_tickers']}"
+        if has_article_content:
+            # Tag article with company mentions
+            company_tags = company_tagger.tag_article(
+                title=article_title or "",
+                content=article_context,
+                include_sector_related=True,
+                include_fuzzy=True
             )
-        
-        # Create text for embedding: combine title and content
-        embedding_text = f"{article_title}\n\n{article_context}"
+            company_payload = create_qdrant_filter_payload(company_tags)
+            
+            if company_tags['has_company_mention']:
+                logger.info(
+                    f"Event {event_id} tagged with companies: "
+                    f"{company_tags['primary_tickers']}"
+                )
+            
+            # Create text for embedding: combine title and content
+            embedding_text = f"{article_title}\n\n{article_context}"
+        else:
+            # No article content - use event metadata for embedding
+            company_payload = {
+                "has_company_mention": False,
+                "primary_tickers": [],
+                "all_tickers": [],
+                "sectors": [],
+                "mention_count": 0
+            }
+            # Create embedding from event metadata
+            embedding_text = f"News event: {event_category}. Region: {region}. Country: {country_code or 'Unknown'}. Sentiment: {sentiment_category}. Source: {source_url or 'Unknown'}"
+            logger.info(f"Event {event_id} has no article content, using metadata for embedding")
         
         # Generate embedding
         embedding = embedding_model.encode(embedding_text).tolist()
@@ -294,22 +306,11 @@ events_with_storage = enriched_events.select(
     )
 )
 
-# Debug: Print storage status
-pw.debug.compute_and_print(
-    events_with_storage.select(
-        pw.this.event_id,
-        pw.this.event_category,
-        pw.this.article_title,
-        pw.this.stored,
-    ),
-    include_id=False
-)
-
-# Also write to file for backup
+# Write events_with_storage to file - this triggers the Qdrant UDF execution
 GOLD_FILE = os.getenv("GOLD_FILE", "gold_events.jsonl")
-pw.io.jsonlines.write(enriched_events, GOLD_FILE)
+pw.io.jsonlines.write(events_with_storage, GOLD_FILE)
 
-logger.info(f"Also writing events to backup file: {GOLD_FILE}")
+logger.info(f"Writing events to backup file (triggers Qdrant storage): {GOLD_FILE}")
 logger.info(f"Events are being embedded and stored in Qdrant collection: {COLLECTION_NAME}")
 
 # Run the pipeline
