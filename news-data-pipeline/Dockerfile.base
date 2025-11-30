@@ -8,7 +8,7 @@ WORKDIR /app
 
 # Install base dependencies for bronze/silver pipelines
 COPY requirements-base.txt /app/requirements-base.txt
-RUN pip install --no-cache-dir -r /app/requirements-base.txt
+RUN pip install -r /app/requirements-base.txt
 
 COPY . .
 
