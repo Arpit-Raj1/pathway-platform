@@ -64,13 +64,8 @@ async def async_execute_tool_calls(msg: AIMessage, tool_map):
             print(f"Tool {tool_name} not found!")
             continue
         try:
-<<<<<<< Updated upstream
-            print(f"TOOL CALLED {tool_name}, Argument {tool_call['args']}")
-            result = await mcpc.call_tool(tool_name,tool_call['args'])
-=======
-            result = await mcpc.call_tool(tool_name,tool_call['args'])
+            result = await mcpc.call_tool(tool_name, tool_call['args'])
             print(f"SE GRAPH GOT {result}")
->>>>>>> Stashed changes
         except Exception as e:
             result = f"Tool error: {e}"
         results.append(ToolMessage(
