@@ -6,3 +6,4 @@ python-dotenv==1.0.0
 pathway==0.27.0
 schedule==1.2.2
 qdrant-client==1.12.1
+RapidFuzz==3.14.3
