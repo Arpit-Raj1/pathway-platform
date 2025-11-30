@@ -17,11 +17,9 @@ RUN pip install torch --index-url https://download.pytorch.org/whl/cpu
 
 # Install gold-specific dependencies (qdrant, sentence-transformers)
 COPY requirements-gold.txt /app/requirements-gold.txt
-# RUN pip install --no-cache-dir --no-deps sentence-transformers>=2.2.0 && \
-#     pip install --no-cache-dir qdrant-client>=1.7.0
 
-RUN pip install --no-deps sentence-transformers>=2.2.0 && \
-    pip install qdrant-client>=1.7.0
+# Install sentence-transformers with all dependencies (includes transformers)
+RUN pip install --no-cache-dir sentence-transformers>=2.2.0 qdrant-client>=1.7.0 rapidfuzz>=3.0.0
 
 COPY . .
 

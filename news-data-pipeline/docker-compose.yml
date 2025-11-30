@@ -65,7 +65,7 @@ services:
       KAFKA_BROKER: kafka:9092
       RAW_GDELT_TOPIC: raw_gdelt_events
       PROCESSED_GDELT_TOPIC: processed_gdelt_events
-      KAFKA_GROUP_ID: gdelt-processor-group
+      KAFKA_GROUP_ID: gdelt-bronze-group
       OUTPUT_FILE: /data/processed_events.jsonl
     command: python bronze_pipeline.py
     volumes:
@@ -85,11 +85,13 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
+      bronze-pipeline:
+        condition: service_started
     environment:
       KAFKA_BROKER: kafka:9092
       PROCESSED_GDELT_TOPIC: processed_gdelt_events
       ENRICHED_GDELT_TOPIC: enriched_gdelt_events
-      KAFKA_GROUP_ID: gdelt-processor-group
+      KAFKA_GROUP_ID: gdelt-silver-group
       ENRICHED_FILE: /data/enriched_events.jsonl
       AGGREGATES_FILE: /data/country_aggregates.jsonl
     command: python silver_pipeline.py
@@ -131,10 +133,12 @@ services:
         condition: service_healthy
       qdrant:
         condition: service_healthy
+      silver-pipeline:
+        condition: service_started
     environment:
       KAFKA_BROKER: kafka:9092
       ENRICHED_GDELT_TOPIC: enriched_gdelt_events
-      KAFKA_GROUP_ID: gdelt-gold-processor-group
+      KAFKA_GROUP_ID: gdelt-gold-group
       QDRANT_HOST: qdrant
       QDRANT_PORT: 6333
     command: python gold_pipeline.py

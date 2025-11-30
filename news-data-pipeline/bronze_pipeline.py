@@ -30,15 +30,15 @@ rdkafka_settings = {
     "security.protocol": "plaintext",
     "group.id": os.environ.get('KAFKA_GROUP_ID', config['kafka']['group_id']),
     "session.timeout.ms": str(config['pipeline']['session_timeout_ms']),
+    "auto.offset.reset": "earliest",
 }
 
 RAW_TOPIC = os.environ.get('RAW_GDELT_TOPIC', config['kafka']['raw_topic'])
 PROCESSED_TOPIC = os.environ.get('PROCESSED_GDELT_TOPIC', config['kafka']['processed_topic'])
-ENRICHED_TOPIC = os.environ.get('ENRICHED_GDELT_TOPIC', config['kafka']['enriched_topic'])
 
 logger.info(f"Bronze Pipeline starting...")
 logger.info(f"Reading from topic: {RAW_TOPIC}")
-logger.info(f"Writing enriched events to: {ENRICHED_TOPIC}")
+logger.info(f"Writing processed events to: {PROCESSED_TOPIC}")
 
 # Read raw GDELT events from Kafka
 raw_events = pw.io.kafka.read(
@@ -238,18 +238,6 @@ enriched_events = processed_events.select(
     timestamp_added=pw.this.timestamp_added,
 )
 
-# Debug: Print enriched events statistics
-pw.debug.compute_and_print(
-    enriched_events.select(
-        pw.this.event_id,
-        pw.this.event_category,
-        pw.this.sentiment_category,
-        pw.this.region,
-        pw.this.avg_tone,
-    ),
-    include_id=False
-)
-
 # Aggregate events by country and category
 country_aggregates = enriched_events.groupby(
     pw.this.country_code,
@@ -263,21 +251,15 @@ country_aggregates = enriched_events.groupby(
     total_mentions=pw.reducers.sum(pw.this.num_mentions),
 )
 
-# Debug: Print country aggregates
-pw.debug.compute_and_print(
-    country_aggregates,
-    include_id=False
-)
-
-# Write enriched events to Kafka
+# Write processed events to Kafka for Silver pipeline
 pw.io.kafka.write(
-    enriched_events,
+    processed_events,
     rdkafka_settings,
-    topic_name=ENRICHED_TOPIC,
+    topic_name=PROCESSED_TOPIC,
     format="json",
 )
 
-logger.info(f"Writing enriched events to topic: {ENRICHED_TOPIC}")
+logger.info(f"Writing processed events to topic: {PROCESSED_TOPIC}")
 
 # Also write enriched events and aggregates to files
 ENRICHED_FILE = os.getenv("ENRICHED_FILE", "enriched_events.jsonl")
