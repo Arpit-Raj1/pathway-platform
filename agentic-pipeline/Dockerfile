@@ -12,4 +12,4 @@ COPY . .
 
 # Run both services
 CMD ["bash", "-c", "\
-    python -m agentic_pipeline.segraph.segraph"]
+    python -m segraph.segraph"]

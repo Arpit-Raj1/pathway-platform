@@ -36,6 +36,7 @@ rdkafka_settings = {
     "security.protocol": "plaintext",
     "group.id": os.environ.get('KAFKA_GROUP_ID', config['kafka']['group_id'] + '-silver'),
     "session.timeout.ms": str(config['pipeline']['session_timeout_ms']),
+    "auto.offset.reset": "earliest",
 }
 
 PROCESSED_TOPIC = os.environ.get('PROCESSED_GDELT_TOPIC', config['kafka']['processed_topic'])
@@ -252,18 +253,6 @@ enriched_events_table = enriched_events.select(
     pw.this.article_tags,
 )
 
-# Debug: Print enriched events statistics
-pw.debug.compute_and_print(
-    enriched_events_table.select(
-        pw.this.event_id,
-        pw.this.event_category,
-        pw.this.sentiment_category,
-        pw.this.region,
-        pw.this.avg_tone,
-    ),
-    include_id=False
-)
-
 # Aggregate events by country and category
 country_aggregates = enriched_events_table.groupby(
     pw.this.country_code,
@@ -275,12 +264,6 @@ country_aggregates = enriched_events_table.groupby(
     avg_tone=pw.reducers.avg(pw.this.avg_tone),
     avg_goldstein=pw.reducers.avg(pw.this.goldstein_scale),
     total_mentions=pw.reducers.sum(pw.this.num_mentions),
-)
-
-# Debug: Print country aggregates
-pw.debug.compute_and_print(
-    country_aggregates,
-    include_id=False
 )
 
 # Write enriched events with article context to Kafka

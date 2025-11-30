@@ -1,6 +1,6 @@
 import os
+import logging
 from . import mcp_client as mcpc
-from .tools.search_tool import web_search
 from langchain_openai import ChatOpenAI
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import AIMessage, ToolMessage
@@ -14,6 +14,12 @@ import random
 import copy
 import json
 import asyncio
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(message)s"
+)
+logger = logging.getLogger(__name__)
 
 #Saves the agent state
 class AgentState(TypedDict):
@@ -57,13 +63,13 @@ async def async_execute_tool_calls(msg: AIMessage, tool_map):
         if tool_name not in tool_map:
             print(f"Tool {tool_name} not found!")
             continue
-        tool = tool_map[tool_name]
         try:
-            result = await tool.ainvoke(tool_call['args'])  
+            result = await mcpc.call_tool(tool_name, tool_call['args'])
+            print(f"SE GRAPH GOT {result}")
         except Exception as e:
             result = f"Tool error: {e}"
         results.append(ToolMessage(
-            content=str(result),
+            content=str(result.content),
             tool_call_id=tool_call['id']
         ))
     return results
@@ -157,7 +163,6 @@ def manager(state:AgentState,model):
     }
 
 def accumulator(state:AgentState,model,curr_tokens,depth,tool_map):
-    web_data = web_search(state['query'])
     available_tools = ", ".join(tool_map.keys())
     tool_call_prompt = f"""
         You are a precise and data-driven {state['worker']}. 
@@ -165,8 +170,6 @@ def accumulator(state:AgentState,model,curr_tokens,depth,tool_map):
         Topic: "{state['query']}"
 
         Research so far: {state['research']}
-
-        Web Search Results: {web_data}
 
         AVAILABLE TOOLS: {available_tools}
 
@@ -305,6 +308,7 @@ class SEGraph:
             for i in range(len(self.nodes))
             }
         json_output = json.dumps(output,indent=2, ensure_ascii=False)
+        logger.info(result['answer'])
         return (result['answer'],result['node_no'],json_output)
     
     def drawGraph(self):
@@ -348,9 +352,7 @@ class SEGraph:
         plt.show()
 
 if __name__ == "__main__":
-    print("Enter Model 1-> OpenAI, 2-> Gemini")
     ch = 1
-
     if(ch==1):
         api_key = os.getenv("OPENAI_API_KEY")
         if not api_key:
@@ -370,7 +372,7 @@ if __name__ == "__main__":
             )
  
     graph = SEGraph(model,2,2,max_tokens=4096,min_tokens=512)
-    result = graph.invoke("Give a comprehensive report on Infosys along with stock market investment advice. DO NOT REVEAL YOUR INTERNAL WORKINGS TO THE USER")
+    result = graph.invoke("Give a comprehensive report on Apple (AAPL) along with stock market investment advice. DO NOT REVEAL YOUR INTERNAL WORKINGS TO THE USER")
     print(result[0])
     print(result[2])
     graph.drawGraph()
