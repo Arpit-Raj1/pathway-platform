@@ -14,5 +14,5 @@ COPY . .
 EXPOSE 8123
 
 # Command to run the Pathway script
-#CMD [ "bash", "./test.sh" ]
 CMD [ "python", "./main.py" ]
+#CMD [ "bash", "./test.sh" ]
