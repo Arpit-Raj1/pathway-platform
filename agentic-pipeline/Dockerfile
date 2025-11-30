@@ -12,6 +12,5 @@ COPY . .
 
 # Run both services
 CMD ["bash", "-c", "\
-    python -m agentic_pipeline.content_updater.content_updater & \
-    python -m agentic_pipeline.research_endpoint.research_endpoint \
+    python -m agentic_pipeline.segraph.segraph
 "]
