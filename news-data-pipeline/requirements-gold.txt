@@ -7,3 +7,4 @@ qdrant-client>=1.7.0
 
 # Embeddings (will pull in PyTorch - use CPU version to save space)
 sentence-transformers>=2.2.0
+rapidfuzz>=3.0.0
