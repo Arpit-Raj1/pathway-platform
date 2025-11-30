@@ -11,19 +11,21 @@ logger = logging.getLogger(__name__)
 
 # TODO make separate functionalities, semantic (news) indicators for [hour|day|week|month]
 
-def append_indicators(stream, duration=datetime.timedelta(seconds=60), hop=datetime.timedelta(seconds=5)):
-    stream = stream.with_columns(datetime=pw.this.datetime.dt.utc_from_timestamp(unit="s"))
-
+def append_indicators(
+    stream,
+    duration_ms=int(datetime.timedelta(seconds=60).total_seconds() * 1000),
+    hop_ms=int(datetime.timedelta(seconds=5).total_seconds() * 1000)
+):
     stream = stream.windowby(
-        pw.this.datetime,
+        pw.this.timestamp_ms,
         window=pw.temporal.sliding(
-            hop=hop,
-            duration=duration
+            hop=hop_ms,
+            duration=duration_ms
         ),
         instance=pw.this.ticker
     ).reduce(
         ticker=pw.this._pw_instance,
-        datetime=pw.this._pw_window_end,
+        timestamp_ms=pw.this._pw_window_end,
         open=pw.reducers.earliest(pw.this.open),
         high=pw.reducers.max(pw.this.high),
         low=pw.reducers.min(pw.this.low),
@@ -32,15 +34,15 @@ def append_indicators(stream, duration=datetime.timedelta(seconds=60), hop=datet
     )
 
     inds1 = stream.windowby(
-        pw.this.datetime,
+        pw.this.timestamp_ms,
         window=pw.temporal.sliding(
-            hop=hop,
-            duration=(14 * duration) # TODO ???
+            hop=hop_ms,
+            duration=(14 * duration_ms) # TODO ???
         ),
         instance=pw.this.ticker
     ).reduce(
         ticker=pw.this._pw_instance,
-        datetime=pw.this._pw_window_end,
+        timestamp_ms=pw.this._pw_window_end,
 
         sma=pw.reducers.avg(pw.this.close),
         vwap=safe_div(pw.reducers.sum(pw.this.close * pw.this.volume), pw.reducers.sum(pw.this.volume)),
@@ -49,56 +51,56 @@ def append_indicators(stream, duration=datetime.timedelta(seconds=60), hop=datet
     )
 
     ema_12 = stream.windowby(
-        pw.this.datetime,
+        pw.this.timestamp_ms,
         window=pw.temporal.sliding(
-            hop=hop,
-            duration=(12 * duration) # TODO ???
+            hop=hop_ms,
+            duration=(12 * duration_ms) # TODO ???
         ),
         instance=pw.this.ticker
     ).reduce(
         ticker=pw.this._pw_instance,
-        datetime=pw.this._pw_window_end,
+        timestamp_ms=pw.this._pw_window_end,
 
         ema_12=ema(pw.make_tuple(12, pw.this.close))
     )
 
     ema_26 = stream.windowby(
-        pw.this.datetime,
+        pw.this.timestamp_ms,
         window=pw.temporal.sliding(
-            hop=hop,
-            duration=(26 * duration) # TODO ???
+            hop=hop_ms,
+            duration=(26 * duration_ms) # TODO ???
         ),
         instance=pw.this.ticker
     ).reduce(
         ticker=pw.this._pw_instance,
-        datetime=pw.this._pw_window_end,
+        timestamp_ms=pw.this._pw_window_end,
 
         ema_26=ema(pw.make_tuple(26, pw.this.close))
     )
 
     macd = ema_12.interval_join(
         ema_26,
-        ema_12.datetime,
-        ema_26.datetime,
-        pw.temporal.interval(datetime.timedelta(), datetime.timedelta()),
+        ema_12.timestamp_ms,
+        ema_26.timestamp_ms,
+        pw.temporal.interval(0, 0),
         ema_12.ticker == ema_26.ticker
     ).select(
         ema_12.ticker,
-        ema_12.datetime,
+        ema_12.timestamp_ms,
 
         macd=(ema_12.ema_12 - ema_26.ema_26)
     )
 
     macd_and_signal = macd.windowby(
-        pw.this.datetime,
+        pw.this.timestamp_ms,
         window=pw.temporal.sliding(
-            hop=hop,
-            duration=(9 * duration) # TODO ???
+            hop=hop_ms,
+            duration=(9 * duration_ms) # TODO ???
         ),
         instance=pw.this.ticker
     ).reduce(
         ticker=pw.this._pw_instance,
-        datetime=pw.this._pw_window_end,
+        timestamp_ms=pw.this._pw_window_end,
 
         macd=pw.reducers.latest(pw.this.macd),
         macd_signal=ema(pw.make_tuple(9, pw.this.macd))
@@ -106,9 +108,9 @@ def append_indicators(stream, duration=datetime.timedelta(seconds=60), hop=datet
 
     all_inds = inds1.interval_join(
         macd_and_signal,
-        inds1.datetime,
-        macd_and_signal.datetime,
-        pw.temporal.interval(datetime.timedelta(), datetime.timedelta()),
+        inds1.timestamp_ms,
+        macd_and_signal.timestamp_ms,
+        pw.temporal.interval(0, 0),
         inds1.ticker == macd_and_signal.ticker
     ).select(
         *inds1,
@@ -119,9 +121,9 @@ def append_indicators(stream, duration=datetime.timedelta(seconds=60), hop=datet
 
     return stream.interval_join(
         all_inds,
-        stream.datetime,
-        all_inds.datetime,
-        pw.temporal.interval(datetime.timedelta(), datetime.timedelta()),
+        stream.timestamp_ms,
+        all_inds.timestamp_ms,
+        pw.temporal.interval(0, 0),
         stream.ticker == all_inds.ticker
     ).select(
         *stream,
@@ -143,52 +145,52 @@ def run_ml_inference(
 ):
     """
     Simple multi-indicator trading strategy.
-    
+
     Returns:
         1: Buy signal
         0: Hold/Neutral
         -1: Sell signal
     """
-    
+
     # Calculate price position relative to SMA
     price_above_sma = close > sma
     sma_distance = (close - sma) / sma if sma != 0 else 0
-    
+
     # Check VWAP position
     price_above_vwap = close > vwap
-    
+
     # RSI conditions (oversold < 30, overbought > 70)
     rsi_oversold = rsi < 30
     rsi_overbought = rsi > 70
     rsi_neutral = 40 <= rsi <= 60
-    
+
     # Volatility check using ATR
     avg_price = (high + low) / 2
     high_volatility = (atr / avg_price > 0.02) if avg_price != 0 else False
-    
+
     # Buy signal conditions
     buy_conditions = (
-        price_above_sma and 
-        price_above_vwap and 
-        rsi_oversold and 
+        price_above_sma and
+        price_above_vwap and
+        rsi_oversold and
         abs(sma_distance) < 0.05  # Not too far from SMA
     )
-    
+
     # Sell signal conditions
     sell_conditions = (
-        not price_above_sma and 
-        not price_above_vwap and 
+        not price_above_sma and
+        not price_above_vwap and
         rsi_overbought
     )
-    
+
     # Additional buy: strong momentum with neutral RSI
     momentum_buy = (
-        price_above_sma and 
-        price_above_vwap and 
-        rsi_neutral and 
+        price_above_sma and
+        price_above_vwap and
+        rsi_neutral and
         sma_distance > 0.01
     )
-    
+
     # Avoid trading in high volatility
     if high_volatility and not (buy_conditions or sell_conditions):
         prediction = 0
@@ -200,7 +202,7 @@ def run_ml_inference(
         prediction = 0
     
     # Log the prediction
-    signal_map = {1: "BUY", 0: "HOLD", -1: "SELL"}
-    # logger.info(f"Running Model: {signal_map[prediction]}")
+    #signal_map = {1: "BUY", 0: "HOLD", -1: "SELL"}
+    #logger.info(f"Running Model: {signal_map[prediction]}")
     
     return prediction
