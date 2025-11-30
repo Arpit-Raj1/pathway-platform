@@ -1,6 +1,6 @@
 import os
+import logging
 from . import mcp_client as mcpc
-from .tools.search_tool import web_search
 from langchain_openai import ChatOpenAI
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import AIMessage, ToolMessage
@@ -14,6 +14,12 @@ import random
 import copy
 import json
 import asyncio
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(message)s"
+)
+logger = logging.getLogger(__name__)
 
 #Saves the agent state
 class AgentState(TypedDict):
@@ -57,10 +63,14 @@ async def async_execute_tool_calls(msg: AIMessage, tool_map):
         if tool_name not in tool_map:
             print(f"Tool {tool_name} not found!")
             continue
-        tool = tool_map[tool_name]
         try:
+<<<<<<< Updated upstream
             print(f"TOOL CALLED {tool_name}, Argument {tool_call['args']}")
             result = await mcpc.call_tool(tool_name,tool_call['args'])
+=======
+            result = await mcpc.call_tool(tool_name,tool_call['args'])
+            print(f"SE GRAPH GOT {result}")
+>>>>>>> Stashed changes
         except Exception as e:
             result = f"Tool error: {e}"
         results.append(ToolMessage(
@@ -158,7 +168,6 @@ def manager(state:AgentState,model):
     }
 
 def accumulator(state:AgentState,model,curr_tokens,depth,tool_map):
-    web_data = web_search(state['query'])
     available_tools = ", ".join(tool_map.keys())
     tool_call_prompt = f"""
         You are a precise and data-driven {state['worker']}. 
@@ -166,8 +175,6 @@ def accumulator(state:AgentState,model,curr_tokens,depth,tool_map):
         Topic: "{state['query']}"
 
         Research so far: {state['research']}
-
-        Web Search Results: {web_data}
 
         AVAILABLE TOOLS: {available_tools}
 
@@ -306,6 +313,7 @@ class SEGraph:
             for i in range(len(self.nodes))
             }
         json_output = json.dumps(output,indent=2, ensure_ascii=False)
+        logger.info(result['answer'])
         return (result['answer'],result['node_no'],json_output)
     
     def drawGraph(self):
