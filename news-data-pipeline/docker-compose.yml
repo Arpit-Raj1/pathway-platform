@@ -101,26 +101,7 @@ services:
       - gdelt-network
     restart: unless-stopped
 
-  # Qdrant Vector Database
-  qdrant:
-    image: qdrant/qdrant:latest
-    container_name: gdelt-qdrant
-    ports:
-      - "6333:6333"
-      - "6334:6334"
-    volumes:
-      - qdrant-data:/qdrant/storage
-    networks:
-      - gdelt-network
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD-SHELL", "timeout 5 bash -c '</dev/tcp/localhost/6333' || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 10s
-
-  # Gold Tier - Vector embeddings for RAG
+  # Gold Tier - Pathway Vector Store for RAG
   gold-pipeline:
     build:
       context: .
@@ -131,20 +112,30 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
-      qdrant:
-        condition: service_healthy
       silver-pipeline:
         condition: service_started
+    ports:
+      - "8765:8765"
     environment:
       KAFKA_BROKER: kafka:9092
       ENRICHED_GDELT_TOPIC: enriched_gdelt_events
       KAFKA_GROUP_ID: gdelt-gold-group
-      QDRANT_HOST: qdrant
-      QDRANT_PORT: 6333
-    command: python gold_pipeline.py
+      VECTOR_STORE_HOST: 0.0.0.0
+      VECTOR_STORE_PORT: 8765
+      EMBEDDING_MODEL: all-MiniLM-L6-v2
+      CACHE_DIR: /data/cache
+    command: python pathway_vector_pipeline.py
+    volumes:
+      - ./data:/data
     networks:
       - gdelt-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8765/v1/statistics || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
 
 networks:
   gdelt-network:
@@ -152,4 +143,4 @@ networks:
 
 volumes:
   kafka-data:
-  qdrant-data:
+  pathway-cache:

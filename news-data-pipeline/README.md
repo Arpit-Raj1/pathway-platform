@@ -1,6 +1,6 @@
 # GDELT News Data Pipeline — Streaming Medallion Architecture
 
-This repository implements a real-time news streaming pipeline that ingests the GDELT 2.0 event feed and streams events through a three-tier medallion architecture (Bronze → Silver → Gold). It uses Pathway for stream processing, Kafka for durable transport, and Qdrant for vector storage and RAG usage.
+This repository implements a real-time news streaming pipeline that ingests the GDELT 2.0 event feed and streams events through a three-tier medallion architecture (Bronze → Silver → Gold). It uses Pathway for stream processing, Kafka for durable transport, and **Pathway VectorStoreServer** for vector storage and RAG usage.
 
 ---
 
@@ -8,7 +8,7 @@ This repository implements a real-time news streaming pipeline that ingests the 
 
 Prerequisites: Docker + Docker Compose (or local Kafka), Python 3.12+
 
-1) Launch the full stack (Kafka, Qdrant, pipeline services):
+1) Launch the full stack (Kafka, pipeline services):
 ```bash
 cd news-data-pipeline
 docker-compose up -d
@@ -29,6 +29,13 @@ python monitor.py
 python test_pipeline.py
 ```
 
+4) Query the vector store:
+```bash
+python pathway_query.py --search "AI technology investments"
+python pathway_query.py --ticker INFY
+python pathway_query.py --count
+```
+
 > Tip: Wait up to 15 minutes for initial GDELT updates to appear in the pipeline.
 
 ---
@@ -41,14 +48,14 @@ High-level data flow (continuous streaming):
 GDELT API (every 15 min) -> gdelt_fetcher.py -> Kafka: raw_gdelt_events
     -> Bronze (bronze_pipeline.py) -> Kafka: processed_gdelt_events
     -> Silver (silver_pipeline.py, Firecrawl) -> Kafka: enriched_gdelt_events
-    -> Gold (gold_pipeline.py) -> Qdrant vector store (RAG)
+    -> Gold (pathway_vector_pipeline.py) -> Pathway VectorStoreServer (RAG)
 ```
 
 Design goals:
 - Streaming medallion architecture (Bronze, Silver, Gold)
 - Continuous processing — Kafka topics used as append-only tables
 - Fault tolerance via Kafka offsets and consumer groups
-- RAG support using a Qdrant vector store filled by the Gold layer
+- RAG support using Pathway's native VectorStoreServer filled by the Gold layer
 
 ---
 
@@ -71,9 +78,9 @@ Design goals:
     - Web-scraped article title, content and tags via Firecrawl (article_title, article_context, article_tags)
 - Writes enriched messages to `enriched_gdelt_events` Kafka topic
 
-### Gold Pipeline (`gold_pipeline.py`)
+### Gold Pipeline (`pathway_vector_pipeline.py`)
 - Reads `enriched_gdelt_events`, generates 384-dim embeddings using `all-MiniLM-L6-v2`
-- Upserts points into Qdrant (`gdelt_news_events` collection) with full metadata for RAG
+- Serves a REST API via Pathway VectorStoreServer for semantic search and RAG
 
 ---
 
@@ -85,46 +92,71 @@ Processed (Bronze → Kafka): ~14 fields (e.g., event_id, event_date, event_code
 
 Enriched (Silver → Kafka): ~17+ fields with additions like `event_category`, `sentiment_category`, `region`, `article_title`, `article_context`, `article_tags`.
 
-Gold (Qdrant): Each point contains a 384-d embedding and a payload with the enriched metadata.
+Gold (Pathway VectorStore): Each document contains embeddings and metadata with the enriched fields plus company tagging.
 
 ---
 
-## Gold pipeline - Qdrant configuration & example
+## Gold pipeline - Pathway VectorStoreServer configuration & API
 
 Config (in `config.yaml`):
 ```yaml
-qdrant:
-    host: "qdrant"
-    port: 6333
-    collection_name: "gdelt_news_events"
-    vector_size: 384
-    distance: "Cosine"
-    embedding_model: "all-MiniLM-L6-v2"
+pathway:
+  host: "0.0.0.0"
+  port: 8765
+  embedding_model: "all-MiniLM-L6-v2"
+  cache_dir: "./Cache"
+  vector_size: 384
 ```
 
-Example Qdrant point payload:
-```json
-{
-    "event_id": "1234567890",
-    "event_date": "2025-11-15",
-    "event_category": "Material Conflict",
-    "sentiment_category": "Negative",
-    "region": "Middle East",
-    "article_title": "Title...",
-    "article_content": "Text...",
-    "article_tags": ["conflict", "military"],
-    "source_url": "https://...",
-    "goldstein_scale": -7.0
-}
-```
+### REST API Endpoints
 
-Use `query_rag.py` for semantic searches or integrate with LangChain / Qdrant SDK.
+The Pathway VectorStoreServer exposes the following endpoints:
 
-Example usage (local):
+**1. Similarity Search (`/v1/retrieve`)**
 ```bash
-python query_rag.py "military conflict in Middle East"
-python query_rag.py "trade agreements" --region Asia --sentiment Positive
-python query_rag.py --stats
+curl -X POST http://localhost:8765/v1/retrieve \
+     -H "Content-Type: application/json" \
+     -d '{"query": "AI investments in India", "k": 5}'
+```
+
+**2. Statistics (`/v1/statistics`)**
+```bash
+curl -X POST http://localhost:8765/v1/statistics \
+     -H "Content-Type: application/json" \
+     -d '{}'
+```
+
+**3. List Documents (`/v1/inputs`)**
+```bash
+curl -X POST http://localhost:8765/v1/inputs \
+     -H "Content-Type: application/json" \
+     -d '{"metadata_filter": "contains(primary_tickers || `[]`, '\''INFY'\'')"}'
+```
+
+### Query Script
+
+Use `pathway_query.py` for semantic searches:
+```bash
+python pathway_query.py --search "military conflict in Middle East"
+python pathway_query.py --ticker INFY --k 10
+python pathway_query.py --sector "IT Services"
+python pathway_query.py --count
+```
+
+Use `pathway_query_helper.py` for programmatic access:
+```python
+from pathway_query_helper import PathwayNewsQueryHelper
+
+helper = PathwayNewsQueryHelper('localhost', 8765)
+
+# Semantic search
+results = helper.semantic_search("AI technology news", limit=10)
+
+# Search by ticker
+results = helper.query_by_ticker('INFY')
+
+# Search by sector
+results = helper.query_by_sector('IT Services')
 ```
 
 ---
@@ -133,7 +165,8 @@ python query_rag.py --stats
 
 - Logs: `docker-compose logs -f <service-name>`
 - Health check: `./health_check.sh`
-- Dashboard: Kafbat UI (Kafka topics), Qdrant dashboard at `http://localhost:6333/dashboard`
+- Dashboard: Kafbat UI (Kafka topics)
+- Vector Store API: `http://localhost:8765/v1/statistics` for status
 - Files: Processed and enriched JSONL files appear in `./data/` for debugging
 
 ---
@@ -159,8 +192,8 @@ Scaling options:
 
 - If no data: wait 15 minutes for the initial GDELT update; check `gdelt_fetcher` logs
 - Check Kafka status: `docker-compose ps`, or `lsof -i :9092`
-- Confirm Qdrant: `docker ps | grep qdrant` and access the dashboard
-- If Gold pipeline fails to upsert: check `qdrant` connectivity in `config.yaml` and required dependencies (`qdrant-client`, `sentence-transformers`)
+- Confirm Pathway Vector Store: `curl http://localhost:8765/v1/statistics`
+- If Gold pipeline fails: check connectivity and required dependencies (`sentence-transformers`)
 
 ---
 
@@ -182,8 +215,8 @@ Be mindful when storing full article contents; consider data retention & privacy
 ## References
 
 - GDELT Project: https://www.gdeltproject.org/
-- Qdrant docs: https://qdrant.tech/documentation/
-- Sentence Transformers: https://www.sbert.net/
 - Pathway docs: https://pathway.com/developers/user-guide/
+- Pathway VectorStoreServer: https://pathway.com/developers/api-docs/pathway-xpacks-llm/vectorstore/
+- Sentence Transformers: https://www.sbert.net/
 
 ````

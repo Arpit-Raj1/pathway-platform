@@ -113,37 +113,36 @@ services:
         restart: unless-stopped
         command: python gold_layer.py
 
-    qdrant:
-        image: qdrant/qdrant:latest
-        container_name: qdrant-social-media
-        ports:
-            - '6333:6333'
-            - '6334:6334'
-        volumes:
-            - qdrant-storage:/qdrant/storage
-        restart: unless-stopped
-
-    qdrant-pipeline:
+    # Pathway Vector Store Pipeline (replaces Qdrant)
+    pathway-vector-pipeline:
         build: .
-        container_name: qdrant-ingestion-pipeline
+        container_name: pathway-vector-ingestion-pipeline
+        ports:
+            - '8766:8766'
         environment:
             - KAFKA_BROKER=kafka:9092
             - GOLD_SECTOR_TOPIC=gold_sector_analytics
-            - QDRANT_HOST=qdrant
-            - QDRANT_PORT=6333
-            - QDRANT_COLLECTION=social_media_analytics
+            - VECTOR_STORE_HOST=0.0.0.0
+            - VECTOR_STORE_PORT=8766
+            - EMBEDDING_MODEL=all-MiniLM-L6-v2
+            - CACHE_DIR=/app/cache
         volumes:
             - ./:/app:cached,z
+            - pathway-cache:/app/cache
         depends_on:
             kafka:
                 condition: service_healthy
-            qdrant:
-                condition: service_started
             gold-layer:
                 condition: service_started
         restart: unless-stopped
-        command: python qdrant_pipeline.py
+        command: python pathway_vector_pipeline.py
+        healthcheck:
+            test: ['CMD-SHELL', 'curl -f http://localhost:8766/v1/statistics || exit 1']
+            interval: 30s
+            timeout: 10s
+            retries: 5
+            start_period: 60s
 
 volumes:
     kafka-kraft:
-    qdrant-storage:
+    pathway-cache:
