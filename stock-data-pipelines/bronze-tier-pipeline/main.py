@@ -25,7 +25,7 @@ raw_stocks = pw.io.kafka.read(
     topic=config['kafka']['raw_stock_topic'],
     format="json",
     schema=StockSchema,
-    autocommit_duration_ms=1000
+    autocommit_duration_ms=100
 )
 
 # TODO: write raw stocks to bucket
