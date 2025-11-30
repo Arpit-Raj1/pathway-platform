@@ -115,6 +115,16 @@ services:
       KITE_API_KEY: ${KITE_API_KEY}
       KITE_ACCESS_TOKEN: ${KITE_ACCESS_TOKEN}
 
+  mcp-server:
+    build: ./mcp-server/
+    networks:
+      - kafka-network
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_BROKER: kafka:9092
+
   replay-stream-service:
     build: ./stock-data-pipelines/replay-stream-service/
     networks:

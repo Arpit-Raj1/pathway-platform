@@ -50,11 +50,11 @@ def clean_text(text):
     if not text:
         return ""
     text = unescape(text)
-    text = re.sub(r'https?://\S+', '', text)
-    text = re.sub(r'\[([^\]]+)\]$$[^$$]+\)', r'\1', text)
-    text = re.sub(r'[*_~`]', '', text)
-    text = re.sub(r'\s+', ' ', text)
-    text = re.sub(r'[^\w\s.,!?;:()\-\'\"$%]', '', text)
+    text = re.sub(r"https?://\S+", "", text)
+    text = re.sub(r"\[([^\]]+)\]$$[^$$]+\)", r"\1", text)
+    text = re.sub(r"[*_~`]", "", text)
+    text = re.sub(r"\s+", " ", text)
+    text = re.sub(r"[^\w\s.,!?;:()\-\'\"$%]", "", text)
     return text.strip()
 
 
@@ -62,14 +62,48 @@ def clean_text(text):
 # TICKER EXTRACTION
 # -----------------------------------------
 def extract_ticker_symbols(text):
-    tickers = re.findall(r'\$([A-Z]{1,5})\b', text)
-    tickers += re.findall(r'\b([A-Z]{2,5})\b', text)
+    tickers = re.findall(r"\$([A-Z]{1,5})\b", text)
+    tickers += re.findall(r"\b([A-Z]{2,5})\b", text)
 
     exclude = {
-        'THE', 'AND', 'FOR', 'ARE', 'BUT', 'NOT', 'YOU', 'ALL', 'CAN', 'HER',
-        'WAS', 'ONE', 'OUR', 'OUT', 'DAY', 'GET', 'HAS', 'HIM', 'HIS', 'HOW',
-        'ITS', 'MAY', 'NEW', 'NOW', 'OLD', 'SEE', 'TWO', 'WHO', 'BOY', 'DID',
-        'LET', 'PUT', 'SAY', 'SHE', 'TOO', 'USE', 'WAY', 'YES'
+        "THE",
+        "AND",
+        "FOR",
+        "ARE",
+        "BUT",
+        "NOT",
+        "YOU",
+        "ALL",
+        "CAN",
+        "HER",
+        "WAS",
+        "ONE",
+        "OUR",
+        "OUT",
+        "DAY",
+        "GET",
+        "HAS",
+        "HIM",
+        "HIS",
+        "HOW",
+        "ITS",
+        "MAY",
+        "NEW",
+        "NOW",
+        "OLD",
+        "SEE",
+        "TWO",
+        "WHO",
+        "BOY",
+        "DID",
+        "LET",
+        "PUT",
+        "SAY",
+        "SHE",
+        "TOO",
+        "USE",
+        "WAY",
+        "YES",
     }
 
     tickers = [t for t in set(tickers) if t not in exclude]
@@ -84,18 +118,18 @@ def infer_companies(text: str) -> dict:
     Call your model service and return:
     - primary company IDs   (pipe-separated string)
     - affected company IDs  (pipe-separated string)
-    
+
     Returns dict with 'primary' and 'affected' keys.
     """
     if not text or len(text.strip()) < 10:
         return {"primary": "", "affected": ""}
-    
+
     try:
         payload = {"text": text}
         resp = requests.post(MODEL_ENDPOINT, json=payload, timeout=MODEL_TIMEOUT)
         resp.raise_for_status()
         data = resp.json()
-        
+
         # Expected response example:
         # {
         #   "primary": ["IN_INFOSYS", "IN_TCS"],
@@ -103,12 +137,14 @@ def infer_companies(text: str) -> dict:
         # }
         primary = data.get("primary", [])
         affected = data.get("affected", [])
-        
+
         primary_str = "|".join(primary) if isinstance(primary, list) else str(primary)
-        affected_str = "|".join(affected) if isinstance(affected, list) else str(affected)
-        
+        affected_str = (
+            "|".join(affected) if isinstance(affected, list) else str(affected)
+        )
+
         return {"primary": primary_str, "affected": affected_str}
-        
+
     except requests.exceptions.Timeout:
         # Fail-soft: don't break the pipeline if model is slow
         return {"primary": "", "affected": ""}
@@ -161,36 +197,27 @@ def process_posts():
     silver_posts = bronze_posts.with_columns(
         title_cleaned=pw.apply(clean_text, pw.this.title),
         selftext_cleaned=pw.apply(clean_text, pw.this.selftext),
-
         tickers=pw.apply(
             lambda t, s: extract_ticker_symbols(f"{t} {s}"),
             pw.this.title,
-            pw.this.selftext
+            pw.this.selftext,
         ),
-
         # Company inference - primary companies mentioned
         primary_companies=pw.apply(
             lambda t, s: infer_primary_companies(f"{t} {s}"),
             pw.this.title,
             pw.this.selftext,
         ),
-
         # Company inference - other affected companies
         affected_companies=pw.apply(
             lambda t, s: infer_affected_companies(f"{t} {s}"),
             pw.this.title,
             pw.this.selftext,
         ),
-
         is_quality_post=pw.apply_with_type(
-            validate_post_quality,
-            bool,
-            pw.this.score,
-            pw.this.num_comments
+            validate_post_quality, bool, pw.this.score, pw.this.num_comments
         ),
-
         processing_timestamp=pw.apply(lambda _: now(), pw.this.post_id),
-
         layer="silver",
     ).select(
         post_id=pw.this.post_id,

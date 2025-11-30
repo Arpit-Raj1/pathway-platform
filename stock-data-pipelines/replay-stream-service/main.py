@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 class StockSchema(pw.Schema):
     ticker: str
-    datetime: int
+    timestamp_ms: int
     open: float
     high: float
     low: float
@@ -39,7 +39,7 @@ records = []
 for idx, row in df.iterrows():
     datetime_str = datetime_values[idx]
     dt_obj = parser.parse(datetime_str)
-    unix_epoch = int(dt_obj.timestamp())
+    timestamp_ms = int(dt_obj.timestamp() * 1000)
     
     for ticker in config['stocks_to_monitor']:
         open = row[('Open', ticker)]
@@ -49,7 +49,7 @@ for idx, row in df.iterrows():
         volume = row[('Volume', ticker)]
         records.append({
             'ticker': ticker,
-            'datetime': unix_epoch,
+            'timestamp_ms': timestamp_ms,
             'open': open,
             'high': high,
             'low': low,
@@ -66,10 +66,10 @@ logger.info(f"Transformed CSV saved to {transformed_csv}")
 stock_stream = pw.demo.replay_csv_with_time(
     path=transformed_csv,
     schema=StockSchema,
-    time_column='datetime',
-    unit='s',  
+    time_column='timestamp_ms',
+    unit='ms',
     autocommit_ms=100,
-    speedup=100
+    speedup=180
 )
 
 pw.io.kafka.write(
