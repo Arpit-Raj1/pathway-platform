@@ -1,5 +1,4 @@
 import logging
-from datetime import datetime
 import asyncio
 from fastmcp import Client
 
@@ -22,7 +21,7 @@ async def main():
         logger.info(F"TEST CLIENT: TOOLS: {tools}")
 
     async with client:
-        result = await client.call_tool(name="get_olhc_and_prediction", arguments={'ticker': 'AAPL',})
+        result = await client.call_tool(name="get_olhc_and_prediction", arguments={'ticker': 'AAPL'})
         logger.info(f"TEST CLIENT: RESULT: {result}")
 
 asyncio.run(main())
