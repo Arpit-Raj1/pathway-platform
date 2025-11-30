@@ -13,7 +13,7 @@ async def get_tools():
 
 async def call_tool(name,query):
     async with client:
-        result = await client.call_tool(name=name,arguments={'query':query})
+        result = await client.call_tool(name=name,arguments=query)
         return result
     
 #Get langchain tools

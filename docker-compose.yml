@@ -125,6 +125,8 @@ services:
         condition: service_healthy
     environment:
       KAFKA_BROKER: kafka:9092
+    ports:
+      - "8123:8123"
 
   replay-stream-service:
     build: ./stock-data-pipelines/replay-stream-service/
@@ -160,8 +162,7 @@ services:
       REDIS_HOST: redis
       REDIS_HOST_PORT: 6379
       MONGODB_URI: ${HIST_MONGODB_URI}
-    ports:
-      - "8123:8123"
+
 
   gdelt-fetcher:
     build:
@@ -349,10 +350,4 @@ services:
       - backend 
 
 
-  agentic-pipeline:
-    build: ./agentic-pipeline
-    environment:
-      OPENAI_API_KEY: ${OPENAI_API_KEY}
-    networks:
-      - backend 
 
