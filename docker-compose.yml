@@ -119,6 +119,7 @@ services:
     build: ./mcp-server/
     networks:
       - kafka-network
+      - backend
     depends_on:
       kafka:
         condition: service_healthy
@@ -344,6 +345,14 @@ services:
       KITE_API_KEY: ${KITE_API_KEY}
       KITE_ACCESS_TOKEN: ${KITE_ACCESS_TOKEN}
       HIST_MONGODB_URI: ${HIST_MONGODB_URI}
+    networks:
+      - backend 
+
+
+  agentic-pipeline:
+    build: ./agentic-pipeline
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
     networks:
       - backend 
 
