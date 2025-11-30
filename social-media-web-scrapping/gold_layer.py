@@ -10,6 +10,7 @@ import pathway as pw
 from datetime import datetime
 from collections import defaultdict
 from typing import List, Dict, Any
+from company_tagger import CompanyTagger
 
 # Kafka config
 rdkafka_settings = {
@@ -49,6 +50,14 @@ def load_company_data():
 
 
 COMPANY_LOOKUP = load_company_data()
+
+# Initialize Company Tagger for sector-related discovery
+try:
+    COMPANY_TAGGER = CompanyTagger(COMPANIES_FILE)
+    print("[Gold] CompanyTagger initialized successfully")
+except Exception as e:
+    print(f"[Gold] Warning: CompanyTagger not available: {e}")
+    COMPANY_TAGGER = None
 
 
 # -----------------------------------------
@@ -149,6 +158,503 @@ def split_pipe(s: str) -> list:
     return [x.strip() for x in s.split("|") if x.strip()]
 
 
+# Keyword-based sector inference for posts without company matches
+# Sectors: Information Technology, Financial Services, Healthcare, Consumer Staples,
+# Consumer Discretionary, Energy, Industrials, Materials, Communication Services,
+# Utilities, Real Estate, Defence
+SECTOR_KEYWORDS = {
+    "Information Technology": [
+        "tech",
+        "software",
+        "saas",
+        "cloud",
+        "ai",
+        "artificial intelligence",
+        "machine learning",
+        "ml",
+        "data",
+        "cybersecurity",
+        "semiconductor",
+        "chip",
+        "nvidia",
+        "amd",
+        "intel",
+        "microsoft",
+        "google",
+        "apple",
+        "meta",
+        "aws",
+        "azure",
+        "coding",
+        "programming",
+        "developer",
+        "startup",
+        "silicon valley",
+        "it services",
+        "digital",
+        "automation",
+        "api",
+        "platform",
+        "app",
+        "mobile",
+        "web",
+        "internet",
+        "crypto",
+        "blockchain",
+        "edtech",
+        "healthtech",
+        "deeptech",
+        "tcs",
+        "infosys",
+        "wipro",
+        "hcl",
+        "cognizant",
+        "accenture",
+        "ibm",
+        "oracle",
+        "sap",
+        "salesforce",
+        "adobe",
+        "servicenow",
+        "workday",
+        "computer",
+        "server",
+    ],
+    "Financial Services": [
+        "bank",
+        "banking",
+        "finance",
+        "financial",
+        "investment",
+        "stock",
+        "trading",
+        "hedge fund",
+        "mutual fund",
+        "etf",
+        "portfolio",
+        "dividend",
+        "interest rate",
+        "fed",
+        "federal reserve",
+        "rbi",
+        "inflation",
+        "credit",
+        "loan",
+        "mortgage",
+        "insurance",
+        "fintech",
+        "payment",
+        "wallet",
+        "upi",
+        "visa",
+        "mastercard",
+        "jpmorgan",
+        "goldman",
+        "wall street",
+        "ipo",
+        "merger",
+        "acquisition",
+        "private equity",
+        "venture capital",
+        "vc",
+        "funding",
+        "valuation",
+        "market cap",
+        "hdfc",
+        "icici",
+        "sbi",
+        "kotak",
+        "axis bank",
+        "blackrock",
+        "nifty",
+        "sensex",
+        "dow jones",
+        "nasdaq",
+        "s&p 500",
+        "bse",
+        "nse",
+    ],
+    "Healthcare": [
+        "health",
+        "healthcare",
+        "medical",
+        "medicine",
+        "pharma",
+        "pharmaceutical",
+        "drug",
+        "fda",
+        "clinical trial",
+        "biotech",
+        "biotechnology",
+        "vaccine",
+        "hospital",
+        "patient",
+        "doctor",
+        "therapy",
+        "treatment",
+        "cancer",
+        "diabetes",
+        "covid",
+        "pandemic",
+        "pfizer",
+        "moderna",
+        "johnson",
+        "eli lilly",
+        "merck",
+        "abbvie",
+        "wellness",
+        "fitness",
+        "mental health",
+        "sun pharma",
+        "dr reddy",
+        "cipla",
+        "lupin",
+        "biocon",
+        "diagnosis",
+    ],
+    "Consumer Staples": [
+        "fmcg",
+        "food",
+        "beverage",
+        "grocery",
+        "supermarket",
+        "walmart",
+        "costco",
+        "coca-cola",
+        "pepsi",
+        "nestle",
+        "unilever",
+        "procter",
+        "colgate",
+        "household",
+        "personal care",
+        "tobacco",
+        "alcohol",
+        "itc",
+        "hul",
+        "britannia",
+        "dabur",
+        "marico",
+        "godrej consumer",
+        "maggi",
+        "nescafe",
+        "dairy",
+        "packaged food",
+        "snacks",
+        "detergent",
+    ],
+    "Consumer Discretionary": [
+        "tesla",
+        "ev",
+        "electric vehicle",
+        "automotive",
+        "car",
+        "vehicle",
+        "automobile",
+        "motor",
+        "retail",
+        "e-commerce",
+        "ecommerce",
+        "shopping",
+        "luxury",
+        "fashion",
+        "apparel",
+        "nike",
+        "adidas",
+        "restaurant",
+        "hotel",
+        "travel",
+        "tourism",
+        "entertainment",
+        "gaming",
+        "uber",
+        "lyft",
+        "airbnb",
+        "tata motors",
+        "maruti",
+        "mahindra",
+        "bajaj auto",
+        "hero",
+        "tvs",
+        "hyundai",
+        "honda",
+        "toyota",
+        "bmw",
+        "mercedes",
+        "audi",
+        "porsche",
+        "ferrari",
+        "lamborghini",
+        "rolex",
+        "gucci",
+        "louis vuitton",
+        "prada",
+        "zara",
+        "h&m",
+        "starbucks",
+    ],
+    "Energy": [
+        "oil",
+        "gas",
+        "petroleum",
+        "energy",
+        "crude",
+        "opec",
+        "drilling",
+        "refinery",
+        "exxon",
+        "chevron",
+        "shell",
+        "bp",
+        "reliance",
+        "ongc",
+        "renewable",
+        "solar",
+        "wind",
+        "clean energy",
+        "green energy",
+        "ev charging",
+        "battery",
+        "lithium",
+        "hydrogen",
+        "nuclear",
+        "ioc",
+        "bpcl",
+        "hpcl",
+        "gail",
+        "adani green",
+        "tata power energy",
+        "coal",
+        "natural gas",
+        "lng",
+        "fuel",
+        "petrol",
+        "diesel",
+    ],
+    "Industrials": [
+        "manufacturing",
+        "industrial",
+        "construction",
+        "infrastructure",
+        "engineering",
+        "machinery",
+        "equipment",
+        "logistics",
+        "shipping",
+        "freight",
+        "railway",
+        "airline",
+        "aviation",
+        "caterpillar",
+        "3m",
+        "honeywell",
+        "siemens",
+        "abb",
+        "larsen",
+        "l&t",
+        "bhel",
+        "ups",
+        "fedex",
+        "dhl",
+        "maersk",
+        "ge",
+        "general electric",
+        "factory",
+        "automation",
+        "robotics",
+        "supply chain",
+        "warehouse",
+    ],
+    "Materials": [
+        "steel",
+        "metal",
+        "mining",
+        "gold",
+        "silver",
+        "copper",
+        "aluminum",
+        "iron ore",
+        "chemical",
+        "cement",
+        "paper",
+        "packaging",
+        "tata steel",
+        "jsw",
+        "vedanta",
+        "hindalco",
+        "commodity",
+        "raw material",
+        "bhp",
+        "rio tinto",
+        "vale",
+        "freeport",
+        "nucor",
+        "ultratech",
+        "ambuja",
+        "acc",
+        "asian paints",
+        "berger",
+        "pidilite",
+    ],
+    "Communication Services": [
+        "telecom",
+        "telecommunications",
+        "5g",
+        "network",
+        "broadband",
+        "internet service",
+        "media",
+        "advertising",
+        "social media",
+        "facebook",
+        "instagram",
+        "twitter",
+        "youtube",
+        "tiktok",
+        "snapchat",
+        "airtel",
+        "jio",
+        "verizon",
+        "at&t",
+        "t-mobile",
+        "content",
+        "streaming",
+        "netflix",
+        "disney",
+        "spotify",
+        "amazon prime",
+        "hotstar",
+        "vodafone",
+        "idea",
+        "bsnl",
+        "news",
+        "broadcast",
+        "entertainment",
+    ],
+    "Utilities": [
+        "utility",
+        "utilities",
+        "power",
+        "electricity",
+        "water",
+        "gas utility",
+        "grid",
+        "transmission",
+        "distribution",
+        "renewable power",
+        "hydro",
+        "thermal",
+        "ntpc",
+        "power grid",
+        "tata power",
+        "adani power",
+        "torrent power",
+        "cesc",
+        "jsw energy",
+        "nhpc",
+        "sjvn",
+        "electric utility",
+        "water utility",
+        "sewage",
+        "waste management",
+    ],
+    "Real Estate": [
+        "real estate",
+        "property",
+        "housing",
+        "residential",
+        "commercial",
+        "office space",
+        "mall",
+        "reit",
+        "rent",
+        "lease",
+        "builder",
+        "developer",
+        "dlf",
+        "godrej properties",
+        "brigade",
+        "sobha",
+        "prestige",
+        "oberoi realty",
+        "lodha",
+        "embassy",
+        "brookfield",
+        "prologis",
+        "simon property",
+        "apartment",
+        "condo",
+        "mortgage",
+        "home loan",
+        "plot",
+        "land",
+        "township",
+    ],
+    "Defence": [
+        "defence",
+        "defense",
+        "military",
+        "army",
+        "navy",
+        "air force",
+        "weapon",
+        "missile",
+        "fighter jet",
+        "tank",
+        "submarine",
+        "warship",
+        "lockheed",
+        "boeing defence",
+        "northrop",
+        "raytheon",
+        "general dynamics",
+        "bae systems",
+        "hal",
+        "hindustan aeronautics",
+        "bharat electronics",
+        "bel",
+        "bdl",
+        "bharat dynamics",
+        "mazagon dock",
+        "cochin shipyard",
+        "drdo",
+        "isro",
+        "space",
+        "satellite",
+        "ammunition",
+        "explosive",
+        "palantir",
+        "surveillance",
+        "security",
+        "cybersecurity defense",
+        "border",
+        "national security",
+        "armed forces",
+        "pentagon",
+    ],
+}
+
+
+def infer_sector_from_text(title: str, content: str = "") -> str:
+    """
+    Infer sector from text using keyword matching.
+    Returns the sector with the most keyword matches.
+    """
+    text = f"{title} {content}".lower()
+
+    sector_scores = {}
+    for sector, keywords in SECTOR_KEYWORDS.items():
+        score = sum(1 for kw in keywords if kw in text)
+        if score > 0:
+            sector_scores[sector] = score
+
+    if sector_scores:
+        # Return sector with highest score
+        return max(sector_scores, key=sector_scores.get)
+
+    return "Other"
+
+
 def get_first_company(primary: str, affected: str) -> str:
     """Get the first (most relevant) company."""
     primary_list = split_pipe(primary)
@@ -188,6 +694,129 @@ def get_company_market(company_id: str) -> str:
     return ""
 
 
+def discover_sectors_from_content(title: str, content: str) -> dict:
+    """
+    Use CompanyTagger to discover companies and sectors from post content.
+    Returns dict with sectors, primary_companies, and related_companies.
+    """
+    if COMPANY_TAGGER is None:
+        return {"sectors": [], "primary_companies": [], "related_companies": []}
+
+    try:
+        result = COMPANY_TAGGER.tag_article(
+            title=title,
+            content=content,
+            include_sector_related=True,
+            include_fuzzy=True,
+        )
+        return {
+            "sectors": result.get("sectors", []),
+            "primary_company_ids": result.get("primary_company_ids", []),
+            "related_company_ids": result.get("related_company_ids", []),
+            "all_company_ids": result.get("company_ids", []),
+            "matches": result.get("matches", []),
+        }
+    except Exception as e:
+        print(f"[Gold] Error in discover_sectors_from_content: {e}")
+        return {"sectors": [], "primary_companies": [], "related_companies": []}
+
+
+def determine_sector_smart(
+    primary_companies: str,
+    affected_companies: str,
+    title: str,
+    selftext: str,
+) -> str:
+    """
+    Smart sector determination using multiple strategies:
+    1. First try company lookup from primary/affected companies
+    2. Then use CompanyTagger to discover from content
+    3. Finally fall back to keyword-based inference
+    """
+    # Strategy 1: Get sector from primary/affected companies
+    primary_list = split_pipe(primary_companies)
+    for cid in primary_list:
+        if cid in COMPANY_LOOKUP:
+            return COMPANY_LOOKUP[cid]["sector"]
+
+    affected_list = split_pipe(affected_companies)
+    for cid in affected_list:
+        if cid in COMPANY_LOOKUP:
+            return COMPANY_LOOKUP[cid]["sector"]
+
+    # Strategy 2: Use CompanyTagger to discover from content
+    discovered = discover_sectors_from_content(title, selftext)
+    discovered_sectors = discovered.get("sectors", [])
+    if discovered_sectors:
+        return discovered_sectors[0]  # Return first discovered sector
+
+    # Strategy 3: Keyword-based inference
+    inferred_sector = infer_sector_from_text(title, selftext)
+    return inferred_sector
+
+
+def get_lead_company_and_sector(
+    primary_companies: str,
+    affected_companies: str,
+    title: str,
+    selftext: str,
+) -> str:
+    """
+    Get lead company, falling back to discovered companies from content.
+    Returns pipe-separated: "company_id|sector"
+    """
+    # Try primary companies first
+    primary_list = split_pipe(primary_companies)
+    for cid in primary_list:
+        if cid in COMPANY_LOOKUP:
+            return f"{cid}|{COMPANY_LOOKUP[cid]['sector']}"
+
+    # Try affected companies
+    affected_list = split_pipe(affected_companies)
+    for cid in affected_list:
+        if cid in COMPANY_LOOKUP:
+            return f"{cid}|{COMPANY_LOOKUP[cid]['sector']}"
+
+    # Try CompanyTagger discovery
+    discovered = discover_sectors_from_content(title, selftext)
+    discovered_companies = discovered.get("primary_company_ids", [])
+    if discovered_companies:
+        cid = discovered_companies[0]
+        if cid in COMPANY_LOOKUP:
+            return f"{cid}|{COMPANY_LOOKUP[cid]['sector']}"
+
+    # All company discovery - check if tagger found any
+    all_companies = discovered.get("all_company_ids", [])
+    if all_companies:
+        cid = all_companies[0]
+        if cid in COMPANY_LOOKUP:
+            return f"{cid}|{COMPANY_LOOKUP[cid]['sector']}"
+
+    # Fall back to keyword inference for sector
+    inferred_sector = infer_sector_from_text(title, selftext)
+    return f"UNKNOWN|{inferred_sector}"
+
+
+def parse_company_sector(company_sector_str: str) -> tuple:
+    """Parse 'company_id|sector' string into tuple."""
+    parts = company_sector_str.split("|", 1)
+    if len(parts) == 2:
+        return parts[0], parts[1]
+    return "UNKNOWN", "Other"
+
+
+def get_sector_from_combined(company_sector_str: str) -> str:
+    """Extract sector from combined string."""
+    _, sector = parse_company_sector(company_sector_str)
+    return sector
+
+
+def get_company_from_combined(company_sector_str: str) -> str:
+    """Extract company from combined string."""
+    company, _ = parse_company_sector(company_sector_str)
+    return company
+
+
 def build_readable_post(
     title: str,
     permalink: str,
@@ -199,10 +828,23 @@ def build_readable_post(
     tickers: str,
     primary_companies: str,
     affected_companies: str,
+    selftext: str = "",
 ) -> str:
-    """Build a clean, human-readable post object."""
+    """Build a clean, human-readable post object with sector-related discovery."""
     primary_list = split_pipe(primary_companies)
     affected_list = split_pipe(affected_companies)
+
+    # Use CompanyTagger to discover additional companies from content
+    discovered = discover_sectors_from_content(title, selftext)
+    discovered_sectors = discovered.get("sectors", [])
+
+    # Add discovered companies that aren't already in primary/affected
+    all_known_ids = set(primary_list + affected_list)
+    sector_related_ids = [
+        cid
+        for cid in discovered.get("related_company_ids", [])
+        if cid not in all_known_ids
+    ]
 
     # Enrich primary companies
     primary_details = []
@@ -229,6 +871,19 @@ def build_readable_post(
                 }
             )
 
+    # Add sector-related companies discovered by tagger
+    sector_related_details = []
+    for cid in sector_related_ids[:5]:  # Limit to top 5 related
+        sector_related_details.append(
+            {
+                "company_id": cid,
+                "company_name": get_company_name(cid),
+                "ticker": get_company_ticker(cid),
+                "sector": get_sector_for_company(cid),
+                "match_type": "sector_related",
+            }
+        )
+
     post = {
         "title": title,
         "url": f"https://reddit.com{permalink}",
@@ -243,9 +898,10 @@ def build_readable_post(
         "tickers_mentioned": split_pipe(tickers),
         "primary_companies": primary_details,
         "related_companies": affected_details,
+        "sector_related_companies": sector_related_details,
+        "discovered_sectors": discovered_sectors,
     }
 
-    # print(post)
     return json.dumps(post)
 
 
@@ -348,7 +1004,7 @@ def build_human_readable_sector(
         "generated_at": datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC"),
     }
 
-    # print(output)
+    print(output)
 
     return json.dumps(output)
 
@@ -379,15 +1035,20 @@ posts_deduplicated = posts.groupby(pw.this.permalink).reduce(
     affected_companies=pw.reducers.latest(pw.this.affected_companies),
 )
 
-# Enrich with sector and build readable posts
+# Enrich with SMART sector detection and build readable posts
 posts_enriched = posts_deduplicated.with_columns(
-    lead_company=pw.apply(
-        get_first_company,
+    # Use smart combined detection that returns "company|sector"
+    company_sector_combined=pw.apply(
+        get_lead_company_and_sector,
         pw.this.primary_companies,
         pw.this.affected_companies,
+        pw.this.title,
+        pw.this.selftext,
     ),
 ).with_columns(
-    sector=pw.apply(get_sector_for_company, pw.this.lead_company),
+    # Extract sector from combined result
+    sector=pw.apply(get_sector_from_combined, pw.this.company_sector_combined),
+    lead_company=pw.apply(get_company_from_combined, pw.this.company_sector_combined),
     post_detail=pw.apply(
         build_readable_post,
         pw.this.title,
@@ -400,6 +1061,7 @@ posts_enriched = posts_deduplicated.with_columns(
         pw.this.tickers,
         pw.this.primary_companies,
         pw.this.affected_companies,
+        pw.this.selftext,  # Pass selftext for sector discovery
     ),
 )
 
