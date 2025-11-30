@@ -1,6 +1,6 @@
 import os
-import mcp_client as mcpc
-from tools.search_tool import web_search
+from . import mcp_client as mcpc
+from .tools.search_tool import web_search
 from langchain_openai import ChatOpenAI
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import AIMessage, ToolMessage
@@ -184,12 +184,6 @@ def accumulator(state:AgentState,model,curr_tokens,depth,tool_map):
         Research so far:
         {state['research']}
 
-        Web Search Results:
-        {web_data}
-
-        AVAILABLE TOOLS: 
-        {available_tools}
-
         Your goal:
         - Write a concise, factual, and insight-dense answer.
         - Prefer short paragraphs over long ones.
@@ -355,7 +349,7 @@ class SEGraph:
 
 if __name__ == "__main__":
     print("Enter Model 1-> OpenAI, 2-> Gemini")
-    ch = int(input())
+    ch = 1
 
     if(ch==1):
         api_key = os.getenv("OPENAI_API_KEY")

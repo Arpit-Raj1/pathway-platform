@@ -1,6 +1,6 @@
 #Searches the MongoDB and updates values based on the last time it was updated
 import os
-from segraph_total import SEGraph
+from ..segraph.segraph import SEGraph
 from datetime import datetime,date
 from langchain_openai import ChatOpenAI
 from langchain_google_genai import ChatGoogleGenerativeAI
