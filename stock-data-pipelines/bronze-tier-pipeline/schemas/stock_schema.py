@@ -3,7 +3,7 @@ import pathway as pw
 
 class StockSchema(pw.Schema):
     ticker: str
-    datetime: int
+    timestamp_ms: int
     open: float
     high: float
     low: float

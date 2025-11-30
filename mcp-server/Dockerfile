@@ -14,4 +14,5 @@ COPY . .
 EXPOSE 8123
 
 # Command to run the Pathway script
-CMD [ "python", "./MCP_server.py" ]
+#CMD [ "bash", "./test.sh" ]
+CMD [ "python", "./main.py" ]

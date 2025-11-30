@@ -3,7 +3,7 @@ Gold Tier Pipeline - GDELT Event Vector Storage for RAG
 
 Reads enriched GDELT events with article content, generates embeddings,
 and stores them in Qdrant vector database for retrieval-augmented generation (RAG).
-Includes metadata: tags, datetime, event details, and article content.
+Includes metadata: tags, datetime, event details, article content, and company tags.
 """
 
 import os
@@ -16,6 +16,7 @@ from schemas.gdelt_event_schema import EnrichedEventSchema
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, VectorParams, PointStruct
 from sentence_transformers import SentenceTransformer
+from company_tagger import CompanyTagger, create_qdrant_filter_payload
 import hashlib
 
 logging.basicConfig(
@@ -45,11 +46,15 @@ COLLECTION_NAME = os.environ.get('QDRANT_COLLECTION', config['qdrant']['collecti
 VECTOR_SIZE = config['qdrant']['vector_size']
 EMBEDDING_MODEL = config['qdrant']['embedding_model']
 
+# Company tagger settings
+COMPANIES_FILE = os.environ.get('COMPANIES_FILE', 'companies_data.json')
+
 logger.info(f"Gold Pipeline starting...")
 logger.info(f"Reading from topic: {ENRICHED_TOPIC}")
 logger.info(f"Qdrant host: {QDRANT_HOST}:{QDRANT_PORT}")
 logger.info(f"Collection: {COLLECTION_NAME}")
 logger.info(f"Embedding model: {EMBEDDING_MODEL}")
+logger.info(f"Companies file: {COMPANIES_FILE}")
 
 # Initialize Qdrant client
 qdrant_client = QdrantClient(host=QDRANT_HOST, port=QDRANT_PORT)
@@ -58,6 +63,11 @@ qdrant_client = QdrantClient(host=QDRANT_HOST, port=QDRANT_PORT)
 logger.info(f"Loading embedding model: {EMBEDDING_MODEL}")
 embedding_model = SentenceTransformer(EMBEDDING_MODEL)
 logger.info(f"Embedding model loaded successfully")
+
+# Initialize company tagger
+logger.info(f"Loading company tagger from: {COMPANIES_FILE}")
+company_tagger = CompanyTagger(COMPANIES_FILE)
+logger.info(f"Company tagger loaded successfully")
 
 # Create collection if it doesn't exist
 try:
@@ -122,7 +132,8 @@ def store_in_qdrant(
     Store enriched event in Qdrant vector database.
     
     Creates embeddings from article content and stores with rich metadata
-    for RAG applications including tags, datetime, location, and sentiment.
+    for RAG applications including tags, datetime, location, sentiment,
+    and company categorization.
     """
     try:
         # Skip if no article content
@@ -136,13 +147,28 @@ def store_in_qdrant(
         except:
             tags_list = []
         
+        # Tag article with company mentions
+        company_tags = company_tagger.tag_article(
+            title=article_title or "",
+            content=article_context,
+            include_sector_related=True,
+            include_fuzzy=True
+        )
+        company_payload = create_qdrant_filter_payload(company_tags)
+        
+        if company_tags['has_company_mention']:
+            logger.info(
+                f"Event {event_id} tagged with companies: "
+                f"{company_tags['primary_tickers']}"
+            )
+        
         # Create text for embedding: combine title and content
         embedding_text = f"{article_title}\n\n{article_context}"
         
         # Generate embedding
         embedding = embedding_model.encode(embedding_text).tolist()
         
-        # Create metadata payload
+        # Create metadata payload (merge with company tags)
         payload = {
             "event_id": str(event_id),
             "event_date": str(event_date),
@@ -163,6 +189,8 @@ def store_in_qdrant(
             "num_articles": int(num_articles) if num_articles is not None else 0,
             "latitude": float(latitude) if latitude is not None else 0.0,
             "longitude": float(longitude) if longitude is not None else 0.0,
+            # Company categorization fields
+            **company_payload
         }
         
         # Generate consistent point ID

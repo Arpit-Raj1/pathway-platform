@@ -116,6 +116,17 @@ services:
       KITE_API_KEY: ${KITE_API_KEY}
       KITE_ACCESS_TOKEN: ${KITE_ACCESS_TOKEN}
 
+  mcp-server:
+    build: ./mcp-server/
+    networks:
+      - kafka-network
+      - backend
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_BROKER: kafka:9092
+
   replay-stream-service:
     build: ./stock-data-pipelines/replay-stream-service/
     networks:
@@ -339,6 +350,14 @@ services:
       KITE_API_KEY: ${KITE_API_KEY}
       KITE_ACCESS_TOKEN: ${KITE_ACCESS_TOKEN}
       HIST_MONGODB_URI: ${HIST_MONGODB_URI}
+    networks:
+      - backend 
+
+
+  agentic-pipeline:
+    build: ./agentic-pipeline
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
     networks:
       - backend 
 

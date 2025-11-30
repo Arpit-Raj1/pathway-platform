@@ -1,35 +1,37 @@
 """
-Gold Layer: Hierarchical Aggregations by Sector -> Company -> Posts
-Final output structure: { sector: { companies: [...], posts: [...], metrics: {...} } }
+Enhanced Gold Layer: Direct Human-Readable Report Generation
+Combines aggregation and report generation into a single pipeline
+Output: Clean, hierarchical JSON organized by Sector -> Companies -> Posts
 """
+
 import os
 import json
 import pathway as pw
 from datetime import datetime
+from collections import defaultdict
+from typing import List, Dict, Any
 
 # Kafka config
 rdkafka_settings = {
     "bootstrap.servers": os.getenv("KAFKA_BROKER", "localhost:9092"),
     "security.protocol": os.getenv("KAFKA_SECURITY_PROTOCOL", "PLAINTEXT"),
-    "group.id": "gold-layer-aggregator",
+    "group.id": "gold-layer-enhanced",
 }
 
 POST_TOPIC = os.getenv("SILVER_POST_TOPIC", "silver_reddit_posts")
-META_TOPIC = os.getenv("SILVER_METADATA_TOPIC", "silver_reddit_metadata")
-GOLD_TOPIC = os.getenv("GOLD_ANALYTICS_TOPIC", "gold_reddit_analytics")
 GOLD_SECTOR_TOPIC = os.getenv("GOLD_SECTOR_TOPIC", "gold_sector_analytics")
-
-# -----------------------------------------
-# COMPANY DATA LOADER (for sector mapping)
-# -----------------------------------------
 COMPANIES_FILE = os.getenv("COMPANIES_DATA_FILE", "companies_data.json")
+FINAL_REPORT = os.getenv("FINAL_REPORT_FILE", "final_report.json")
 
+
+# -----------------------------------------
+# COMPANY DATA LOADER
+# -----------------------------------------
 def load_company_data():
-    """Load company data for sector mapping."""
+    """Load company metadata for enrichment."""
     try:
         with open(COMPANIES_FILE, "r") as f:
             data = json.load(f)
-        # Build lookup: company_id -> {name, ticker, sector, market}
         lookup = {}
         for c in data.get("companies", []):
             lookup[c["id"]] = {
@@ -37,13 +39,17 @@ def load_company_data():
                 "ticker": c["ticker"],
                 "sector": c["sector"],
                 "market": c["market"],
+                "description": c.get("description", ""),
+                "related_companies": c.get("related_companies", []),
             }
         return lookup
     except Exception as e:
         print(f"[Gold] Error loading company data: {e}")
         return {}
 
+
 COMPANY_LOOKUP = load_company_data()
+
 
 # -----------------------------------------
 # SCHEMAS
@@ -60,23 +66,77 @@ class SilverPostSchema(pw.Schema):
     author: str
     permalink: str
     tickers: str
-    primary_companies: str      # "IN_INFOSYS|IN_TCS"
-    affected_companies: str     # "IN_WIPRO|IN_HCLTECH"
+    primary_companies: str
+    affected_companies: str
     is_quality_post: bool
     ingestion_timestamp: str
     processing_timestamp: str
     layer: str
 
 
-class SilverMetadataSchema(pw.Schema):
-    fetch_timestamp: str
-    subreddits_fetched: str
+class PostSchema(pw.Schema):
+    title: str
+    url: str
+    subreddit: str
+    score: float
+    comments: Any
+    posted_at: str
+
+
+class MetricSchema(pw.Schema):
     total_posts: int
+    total_engagement: float
+    avg_score: float
+
+
+class EngagementSchema(pw.Schema):
+    score: Any
+    comments: Any
+    upvote_ratio: Any
+    total_engagement: Any
+
+
+class TopPostSchema(pw.Schema):
+    title: str
+    url: str
+    subreddit: str
+    posted_at: str
+    engagement: pw.Json  # EnagagementSchema
+    tickers_mentioned: Dict[str, Any]
+    primary_companies: Dict[str, Any]
+    related_companies: Dict[str, Any]
+
+
+class SummarySchema(pw.Schema):
+    total_posts: int
+    total_companies: int
+    average_score: float
+    average_upvote_ratio: float
     total_comments: int
-    posts_by_subreddit: str
-    comments_by_subreddit: str
+    total_engagement: float
+
+
+class CompanySchema(pw.Schema):
+    company_name: str
+    ticker: str
+    market: str
+    sector: str
+    description: str
+    posts: pw.Json  # Post Schema
+    metrics: pw.Json  # Metric Schema
+    top_posts: pw.Json  # Top Post Schema
+    generated_at: str
+
+
+class ReportSchema(pw.Schema):
+
+    sector_name: str
+    summary: pw.Json
+    companies: pw.Json
     processing_timestamp: str
     layer: str
+    diff: int
+    time: float
 
 
 # -----------------------------------------
@@ -89,25 +149,15 @@ def split_pipe(s: str) -> list:
     return [x.strip() for x in s.split("|") if x.strip()]
 
 
-def get_all_companies(primary: str, affected: str) -> str:
-    """Merge primary and affected companies, deduplicated."""
-    primary_list = split_pipe(primary)
-    affected_list = split_pipe(affected)
-    all_companies = []
-    seen = set()
-    for c in primary_list + affected_list:
-        if c not in seen:
-            all_companies.append(c)
-            seen.add(c)
-    return "|".join(all_companies)
-
-
 def get_first_company(primary: str, affected: str) -> str:
     """Get the first (most relevant) company."""
-    all_str = get_all_companies(primary, affected)
-    if not all_str:
-        return "UNKNOWN"
-    return all_str.split("|")[0]
+    primary_list = split_pipe(primary)
+    if primary_list:
+        return primary_list[0]
+    affected_list = split_pipe(affected)
+    if affected_list:
+        return affected_list[0]
+    return "UNKNOWN"
 
 
 def get_sector_for_company(company_id: str) -> str:
@@ -138,115 +188,173 @@ def get_company_market(company_id: str) -> str:
     return ""
 
 
-def build_post_detail(
-    title: str, 
-    permalink: str, 
-    score: int, 
+def build_readable_post(
+    title: str,
+    permalink: str,
+    score: int,
     num_comments: int,
     upvote_ratio: float,
     subreddit: str,
     created_utc: str,
     tickers: str,
     primary_companies: str,
-    affected_companies: str
+    affected_companies: str,
 ) -> str:
-    """Build a JSON string with full post details."""
-    # Get company details
+    """Build a clean, human-readable post object."""
     primary_list = split_pipe(primary_companies)
     affected_list = split_pipe(affected_companies)
-    
+
+    # Enrich primary companies
     primary_details = []
     for cid in primary_list:
-        primary_details.append({
-            "id": cid,
-            "name": get_company_name(cid),
-            "ticker": get_company_ticker(cid),
-            "sector": get_sector_for_company(cid),
-        })
-    
-    affected_details = []
-    for cid in affected_list:
-        if cid not in primary_list:  # Don't duplicate
-            affected_details.append({
-                "id": cid,
-                "name": get_company_name(cid),
+        primary_details.append(
+            {
+                "company_id": cid,
+                "company_name": get_company_name(cid),
                 "ticker": get_company_ticker(cid),
                 "sector": get_sector_for_company(cid),
-            })
-    
+            }
+        )
+
+    # Enrich affected companies (exclude duplicates)
+    affected_details = []
+    for cid in affected_list:
+        if cid not in primary_list:
+            affected_details.append(
+                {
+                    "company_id": cid,
+                    "company_name": get_company_name(cid),
+                    "ticker": get_company_ticker(cid),
+                    "sector": get_sector_for_company(cid),
+                }
+            )
+
     post = {
         "title": title,
-        "permalink": f"https://reddit.com{permalink}",
-        "subreddit": subreddit,
-        "created_utc": created_utc,
-        "metrics": {
+        "url": f"https://reddit.com{permalink}",
+        "subreddit": f"r/{subreddit}",
+        "posted_at": created_utc,
+        "engagement": {
             "score": score,
-            "num_comments": num_comments,
-            "upvote_ratio": upvote_ratio,
-            "engagement_score": score + (num_comments * 2),
+            "comments": num_comments,
+            "upvote_ratio": round(upvote_ratio, 2),
+            "total_engagement": score + (num_comments * 2),
         },
         "tickers_mentioned": split_pipe(tickers),
         "primary_companies": primary_details,
-        "affected_companies": affected_details,
+        "related_companies": affected_details,
     }
+
+    # print(post)
     return json.dumps(post)
 
 
-def build_sector_summary(
+def build_human_readable_sector(
     sector: str,
     post_count: int,
     avg_score: float,
     avg_upvote_ratio: float,
-    total_engagement: int,
+    total_comments: int,
     company_ids_tuple: tuple,
     post_details_tuple: tuple,
 ) -> str:
-    """Build final sector-level JSON output."""
-    # Deduplicate and enrich company list
+    """Build final human-readable sector report."""
+
+    # Deduplicate and enrich companies
     company_ids = list(company_ids_tuple) if company_ids_tuple else []
     seen_companies = set()
-    companies = []
-    
+    companies = {}
+
     for cid in company_ids:
-        if cid and cid not in seen_companies:
+        if cid and cid not in seen_companies and cid != "UNKNOWN":
             seen_companies.add(cid)
-            companies.append({
-                "id": cid,
-                "name": get_company_name(cid),
+            companies[cid] = {
+                "company_name": get_company_name(cid),
                 "ticker": get_company_ticker(cid),
                 "market": get_company_market(cid),
-            })
-    
-    # Parse post details
+                "sector": sector,
+                "description": COMPANY_LOOKUP.get(cid, {}).get("description", ""),
+                "posts": [],
+                "metrics": {
+                    "total_posts": 0,
+                    "total_engagement": 0,
+                    "avg_score": 0,
+                },
+            }
+
+    # Parse and organize posts
     posts = []
     if post_details_tuple:
         for pd in post_details_tuple:
             try:
-                posts.append(json.loads(pd))
+                post = json.loads(pd)
+                posts.append(post)
+
+                # Add post to relevant companies
+                for pc in post.get("primary_companies", []):
+                    cid = pc.get("company_id", "")
+                    if cid in companies:
+                        companies[cid]["posts"].append(
+                            {
+                                "title": post["title"],
+                                "url": post["url"],
+                                "subreddit": post["subreddit"],
+                                "score": post["engagement"]["score"],
+                                "comments": post["engagement"]["comments"],
+                                "posted_at": post["posted_at"],
+                            }
+                        )
+                        # print(companies[cid]["posts"][-1].url)
+                        companies[cid]["metrics"]["total_posts"] += 1
+                        companies[cid]["metrics"]["total_engagement"] += post[
+                            "engagement"
+                        ]["total_engagement"]
             except:
                 pass
-    
-    # Sort posts by engagement score
-    posts.sort(key=lambda x: x.get("metrics", {}).get("engagement_score", 0), reverse=True)
-    
+
+    # Calculate company metrics
+    for cid, company in companies.items():
+        if company["metrics"]["total_posts"] > 0:
+            total_score = sum(p["score"] for p in company["posts"])
+            company["metrics"]["avg_score"] = round(
+                total_score / company["metrics"]["total_posts"], 2
+            )
+
+        # Sort company posts by engagement
+        company["posts"].sort(
+            key=lambda x: x["score"] + (x["comments"] * 2), reverse=True
+        )
+        # Keep top 20 posts per company
+        company["posts"] = company["posts"][:20]
+
+    # Sort all posts by engagement
+    posts.sort(key=lambda x: x["engagement"]["total_engagement"], reverse=True)
+
+    # Build final output
     output = {
-        "sector": sector,
+        "sector_name": sector,
         "summary": {
             "total_posts": post_count,
             "total_companies": len(companies),
-            "avg_score": round(avg_score, 2) if avg_score else 0,
-            "avg_upvote_ratio": round(avg_upvote_ratio, 4) if avg_upvote_ratio else 0,
-            "total_engagement": total_engagement or 0,
+            "average_score": round(avg_score, 2) if avg_score else 0,
+            "average_upvote_ratio": (
+                round(avg_upvote_ratio, 2) if avg_upvote_ratio else 0
+            ),
+            "total_comments": total_comments or 0,
+            "total_engagement": sum(p["engagement"]["total_engagement"] for p in posts),
         },
         "companies": companies,
-        "posts": posts,
-        "generated_at": datetime.utcnow().isoformat(),
+        "top_posts": posts[:50],  # Top 50 posts across sector
+        "generated_at": datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC"),
     }
+
+    # print(output)
+
     return json.dumps(output)
 
 
 # -----------------------------------------
-# READ FROM KAFKA
+# PIPELINE
 # -----------------------------------------
 posts = pw.io.kafka.read(
     rdkafka_settings=rdkafka_settings,
@@ -255,17 +363,7 @@ posts = pw.io.kafka.read(
     schema=SilverPostSchema,
 )
 
-metadata = pw.io.kafka.read(
-    rdkafka_settings=rdkafka_settings,
-    topic=META_TOPIC,
-    format="json",
-    schema=SilverMetadataSchema,
-)
-
-
-# -----------------------------------------
-# DEDUPLICATE POSTS
-# -----------------------------------------
+# Deduplicate
 posts_deduplicated = posts.groupby(pw.this.permalink).reduce(
     post_id=pw.reducers.latest(pw.this.post_id),
     subreddit=pw.reducers.latest(pw.this.subreddit),
@@ -279,26 +377,19 @@ posts_deduplicated = posts.groupby(pw.this.permalink).reduce(
     tickers=pw.reducers.latest(pw.this.tickers),
     primary_companies=pw.reducers.latest(pw.this.primary_companies),
     affected_companies=pw.reducers.latest(pw.this.affected_companies),
-    ingestion_timestamp=pw.reducers.latest(pw.this.ingestion_timestamp),
 )
 
-
-# -----------------------------------------
-# ENRICH WITH SECTOR AND BUILD POST DETAILS
-# -----------------------------------------
+# Enrich with sector and build readable posts
 posts_enriched = posts_deduplicated.with_columns(
-    # Get lead company and its sector
     lead_company=pw.apply(
         get_first_company,
         pw.this.primary_companies,
         pw.this.affected_companies,
     ),
 ).with_columns(
-    # Get sector from lead company
     sector=pw.apply(get_sector_for_company, pw.this.lead_company),
-    # Build full post detail JSON
     post_detail=pw.apply(
-        build_post_detail,
+        build_readable_post,
         pw.this.title,
         pw.this.permalink,
         pw.this.score,
@@ -312,94 +403,43 @@ posts_enriched = posts_deduplicated.with_columns(
     ),
 )
 
-
-# -----------------------------------------
-# SECTOR-LEVEL AGGREGATION (Primary Output)
-# -----------------------------------------
+# Aggregate by sector with human-readable output
 sector_analytics = posts_enriched.groupby(pw.this.sector).reduce(
     sector=pw.this.sector,
     post_count=pw.reducers.count(),
     avg_score=pw.reducers.avg(pw.this.score),
     avg_upvote_ratio=pw.reducers.avg(pw.this.upvote_ratio),
-    total_engagement=pw.reducers.sum(pw.this.num_comments),
-    # Collect all companies and posts in this sector
+    total_comments=pw.reducers.sum(pw.this.num_comments),
     company_ids=pw.reducers.tuple(pw.this.lead_company),
     post_details=pw.reducers.tuple(pw.this.post_detail),
 )
 
-# Build final sector output with full structure
 sector_final = sector_analytics.with_columns(
-    sector_data=pw.apply(
-        build_sector_summary,
+    readable_report=pw.apply(
+        build_human_readable_sector,
         pw.this.sector,
         pw.this.post_count,
         pw.this.avg_score,
         pw.this.avg_upvote_ratio,
-        pw.this.total_engagement,
+        pw.this.total_comments,
         pw.this.company_ids,
         pw.this.post_details,
     ),
-    processing_timestamp=pw.apply(lambda _: datetime.utcnow().isoformat(), pw.this.sector),
+    processing_timestamp=pw.apply(
+        lambda _: datetime.utcnow().isoformat(), pw.this.sector
+    ),
     layer=pw.apply(lambda _: "gold", pw.this.sector),
 ).select(
     sector=pw.this.sector,
-    sector_data=pw.this.sector_data,
-    post_count=pw.this.post_count,
+    report=pw.this.readable_report,
     processing_timestamp=pw.this.processing_timestamp,
     layer=pw.this.layer,
 )
 
-
 # -----------------------------------------
-# COMPANY-LEVEL AGGREGATION (Secondary Output)
+# OUTPUT
 # -----------------------------------------
-company_analytics = posts_enriched.groupby(pw.this.lead_company).reduce(
-    company_id=pw.this.lead_company,
-    sector=pw.reducers.latest(pw.this.sector),
-    post_count=pw.reducers.count(),
-    avg_score=pw.reducers.avg(pw.this.score),
-    avg_upvote_ratio=pw.reducers.avg(pw.this.upvote_ratio),
-    total_engagement=pw.reducers.sum(pw.this.num_comments),
-    subreddits=pw.reducers.tuple(pw.this.subreddit),
-    titles=pw.reducers.tuple(pw.this.title),
-    permalinks=pw.reducers.tuple(pw.this.permalink),
-    post_details=pw.reducers.tuple(pw.this.post_detail),
-)
-
-company_final = company_analytics.with_columns(
-    company_name=pw.apply(get_company_name, pw.this.company_id),
-    ticker=pw.apply(get_company_ticker, pw.this.company_id),
-    market=pw.apply(get_company_market, pw.this.company_id),
-    processing_timestamp=pw.apply(lambda _: datetime.utcnow().isoformat(), pw.this.company_id),
-    layer=pw.apply(lambda _: "gold", pw.this.company_id),
-)
-
-
-# -----------------------------------------
-# SUBREDDIT-LEVEL AGGREGATION (Keep existing)
-# -----------------------------------------
-subreddit_analytics = posts_enriched.groupby(pw.this.subreddit).reduce(
-    subreddit=pw.this.subreddit,
-    post_count=pw.reducers.count(),
-    avg_score=pw.reducers.avg(pw.this.score),
-    avg_upvote_ratio=pw.reducers.avg(pw.this.upvote_ratio),
-    total_engagement=pw.reducers.sum(pw.this.num_comments),
-    sectors=pw.reducers.tuple(pw.this.sector),
-    companies=pw.reducers.tuple(pw.this.lead_company),
-    titles=pw.reducers.tuple(pw.this.title),
-    post_details=pw.reducers.tuple(pw.this.post_detail),
-)
-
-subreddit_final = subreddit_analytics.with_columns(
-    processing_timestamp=pw.apply(lambda _: datetime.utcnow().isoformat(), pw.this.subreddit),
-    layer=pw.apply(lambda _: "gold", pw.this.subreddit),
-)
-
-
-# -----------------------------------------
-# WRITE TO KAFKA
-# -----------------------------------------
-# Sector analytics (primary - hierarchical)
+# Write to Kafka
 pw.io.kafka.write(
     table=sector_final,
     rdkafka_settings=rdkafka_settings,
@@ -407,37 +447,9 @@ pw.io.kafka.write(
     format="json",
 )
 
-# Company analytics
-pw.io.kafka.write(
-    table=company_final,
-    rdkafka_settings=rdkafka_settings,
-    topic_name=os.getenv("GOLD_COMPANY_TOPIC", "gold_company_analytics"),
-    format="json",
-)
-
-# Subreddit analytics
-pw.io.kafka.write(
-    table=subreddit_final,
-    rdkafka_settings=rdkafka_settings,
-    topic_name=GOLD_TOPIC,
-    format="json",
-)
-
-
-# -----------------------------------------
-# LOCAL DEBUG OUTPUT (JSONL)
-# -----------------------------------------
-pw.io.jsonlines.write(sector_final, "gold_sector_output.jsonl")
-pw.io.jsonlines.write(company_final, "gold_company_output.jsonl")
-pw.io.jsonlines.write(subreddit_final, "gold_subreddit_output.jsonl")
-
+# Write human-readable JSONL
+# pw.io.jsonlines.write(sector_final, "gold_readable_output.jsonl")
 
 if __name__ == "__main__":
-    print("[Gold Layer] Starting hierarchical aggregations...")
-    print(f"  Input: {POST_TOPIC}")
-    print(f"  Outputs:")
-    print(f"    - Sector analytics   -> {GOLD_SECTOR_TOPIC}")
-    print(f"    - Company analytics  -> gold_company_analytics")
-    print(f"    - Subreddit analytics-> {GOLD_TOPIC}")
-    print("  Debug files: gold_sector_output.jsonl, gold_company_output.jsonl, gold_subreddit_output.jsonl")
+    print("Gold Pipeline Started")
     pw.run()
