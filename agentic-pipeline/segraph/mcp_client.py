@@ -8,12 +8,17 @@ client = Client(PATHWAY_MCP_URL)
 
 async def get_tools():
     async with client:
-        tools = await client.list_tools()
-        return(tools)
+        return await client.list_tools()
 
 async def call_tool(name,query):
     async with client:
+<<<<<<< Updated upstream
         result = await client.call_tool(name=name,arguments=query)
+=======
+        print(f"Calling {name} with {query}")
+        result = await client.call_tool(name=name, arguments=query)
+        print(f"WE GOT BACK {result}")
+>>>>>>> Stashed changes
         return result
     
 #Get langchain tools

@@ -1,4 +1,3 @@
-
 networks:
   kafka-network:
     driver: bridge
@@ -163,7 +162,6 @@ services:
       REDIS_HOST: redis
       REDIS_HOST_PORT: 6379
       MONGODB_URI: ${HIST_MONGODB_URI}
-
 
   gdelt-fetcher:
     build:
@@ -349,6 +347,3 @@ services:
       HIST_MONGODB_URI: ${HIST_MONGODB_URI}
     networks:
       - backend 
-
-
-
