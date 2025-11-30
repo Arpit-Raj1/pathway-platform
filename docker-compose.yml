@@ -308,8 +308,7 @@ services:
   #   environment:
   #     PORT: 4000
   #     NODE_ENV: production
-  #     KAFKA_BROKER: 'kafka:9092'
-  #     KAFKA_URL: 'kafka:9092'
+  #     REDIS_HOST_URL: "redis://redis:6379/"
   #     BACKEND_URL: ${BACKEND_URL}
   #     FRONTEND_URL: ${FRONTEND_URL}
   #     BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET} 
@@ -327,10 +326,7 @@ services:
   #     - "4000:4000"
   #   restart: unless-stopped
   #   networks:
-  #     - kafka-network
-  #   depends_on:
-  #     kafka:
-  #       condition: service_healthy
+  #     - backend
   #
   
   nuq-postgres:
