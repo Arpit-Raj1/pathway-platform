@@ -20,6 +20,7 @@ import json
 import requests
 import hashlib
 from pathlib import Path
+from clean import clean_text
 
 # ============ LOGGING ============
 logging.basicConfig(
@@ -181,10 +182,11 @@ def extract_title(scraped_json: str) -> str:
 
 @pw.udf
 def extract_content(scraped_json: str) -> str:
-    """Extract content from scraped JSON"""
+    """Extract content from scraped JSON and clean it"""
     try:
         data = json.loads(scraped_json)
-        return data.get("content", "")
+        content = data.get("content", "")
+        return clean_text(content)
     except:
         return ""
 
