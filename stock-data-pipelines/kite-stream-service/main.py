@@ -3,6 +3,7 @@ import logging
 import json
 import yaml
 import os
+import time
 from kafka import KafkaProducer
 from kiteconnect import KiteTicker
 
@@ -42,10 +43,10 @@ def on_ticks(ws, ticks):
             "low": tick['ohlc']['low'],
             "close": tick['ohlc']['close'],
             "volume": tick['volume_traded'],
-            "datetime": 0 #TODO: fix this
+            "timestamp_ms": round(time.time()*1000)#TODO: fix this
         }
-        # producer.send(config['kafka']['stocks_topic'], value=trade)
-        producer.send("kite-ticks",value=trade)
+        producer.send(config['kafka']['stocks_topic'], value=trade)
+        # producer.send("kite-ticks",value=trade)
 
 def on_connect(ws, response):
     ws.subscribe(stock_tokens)
