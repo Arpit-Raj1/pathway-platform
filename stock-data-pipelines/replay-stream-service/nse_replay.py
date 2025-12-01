@@ -28,51 +28,51 @@ rdkafka_settings = {
     "security.protocol": "plaintext",
 }
 
-csv_folder = config["csv_folder"]
+# csv_folder = config["csv_folder"]
+#
+# csv_files = [
+#     f for f in os.listdir(csv_folder)
+#     if f.endswith("_micro.csv")
+# ]
+#
+# if not csv_files:
+#     raise RuntimeError("No *_micro.csv files found in data folder")
+#
+# records = []
+#
+# for file in csv_files:
+#     ticker = file.replace("_micro.csv", "").strip()
+#
+#     csv_path = os.path.join(csv_folder, file)
+#     df = pd.read_csv(csv_path)
+#
+#     for _, row in df.iterrows():
+#         dt = parser.parse(row["date"])
+#         timestamp_ms = int(dt.timestamp() * 1000)
+#
+#         records.append({
+#             "ticker": ticker,
+#             "timestamp_ms": timestamp_ms,
+#             "open": float(row["open"]),
+#             "high": float(row["high"]),
+#             "low": float(row["low"]),
+#             "close": float(row["close"]),
+#             "volume": int(row["volume"]),
+#         })
+#
+# records.sort(key=lambda r: r["timestamp_ms"])
 
-csv_files = [
-    f for f in os.listdir(csv_folder)
-    if f.endswith("_micro.csv")
-]
-
-if not csv_files:
-    raise RuntimeError("No *_micro.csv files found in data folder")
-
-records = []
-
-for file in csv_files:
-    ticker = file.replace("_micro.csv", "").strip()
-
-    csv_path = os.path.join(csv_folder, file)
-    df = pd.read_csv(csv_path)
-
-    for _, row in df.iterrows():
-        dt = parser.parse(row["date"])
-        timestamp_ms = int(dt.timestamp() * 1000)
-
-        records.append({
-            "ticker": ticker,
-            "timestamp_ms": timestamp_ms,
-            "open": float(row["open"]),
-            "high": float(row["high"]),
-            "low": float(row["low"]),
-            "close": float(row["close"]),
-            "volume": int(row["volume"]),
-        })
-
-records.sort(key=lambda r: r["timestamp_ms"])
-
-transformed_csv = "data_merged.csv"
-pd.DataFrame(records).to_csv(transformed_csv, index=False)
-logger.info(f"Merged CSV saved to {transformed_csv}")
+transformed_csv = "data_interleaved.csv"
+# pd.DataFrame(records).to_csv(transformed_csv, index=False)
+# logger.info(f"Merged CSV saved to {transformed_csv}")
 
 stock_stream = pw.demo.replay_csv_with_time(
     path=transformed_csv,
     schema=StockSchema,
     time_column="timestamp_ms",
     unit="ms",
-    autocommit_ms=100,
-    speedup=180
+    autocommit_ms=500,
+    speedup=20
 )
 
 pw.io.kafka.write(
