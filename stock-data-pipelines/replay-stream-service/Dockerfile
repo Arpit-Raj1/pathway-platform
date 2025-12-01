@@ -7,4 +7,4 @@ COPY . .
 
 WORKDIR . 
 
-CMD ["python", "main.py"]
+CMD ["python", "nse_replay.py"]

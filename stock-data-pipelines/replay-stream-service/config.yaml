@@ -1,3 +1,4 @@
 stocks_to_monitor: ["AAPL", "GOOG", "MSFT"]
+csv_folder: "historical_data"
 kafka:
   stocks_topic: "raw_stock_data"
