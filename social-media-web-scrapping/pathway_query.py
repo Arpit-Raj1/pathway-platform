@@ -73,9 +73,9 @@ class PathwayQueryClient:
 
     def get_statistics(self) -> Dict[str, Any]:
         """Get vector store statistics."""
-        response = requests.post(
+        # The API accepts both GET and POST
+        response = requests.get(
             f"{self.base_url}/v1/statistics",
-            json={},
             timeout=self.timeout
         )
         response.raise_for_status()
@@ -109,8 +109,12 @@ class PathwayQueryClient:
     def _format_result(self, result: Dict) -> Dict:
         """Format a result for consistent output."""
         if isinstance(result, dict):
-            metadata = result.get('metadata', result)
-            text = result.get('text', result.get('content', ''))
+            # Handle both nested metadata and flat structure
+            metadata = result.get('metadata', {})
+            if not metadata:
+                # If no nested metadata, treat the result itself as metadata
+                metadata = result
+            text = result.get('text', result.get('content', metadata.get('text', '')))
         else:
             metadata = {}
             text = str(result)
@@ -130,6 +134,7 @@ class PathwayQueryClient:
             "tickers_mentioned": metadata.get("tickers_mentioned", []),
             "primary_company_names": metadata.get("primary_company_names", []),
             "uploaded_at": metadata.get("uploaded_at", ""),
+            "_raw": result,  # Keep raw result for debugging
         }
 
     def search(
@@ -278,18 +283,24 @@ def cmd_info(args):
     try:
         stats = client.get_statistics()
         print("\n📊 Vector Store Statistics:")
-        print(f"   Documents: {stats.get('count', 'N/A')}")
-        print(f"   Last update: {stats.get('last_update', 'N/A')}")
+        print(f"   File count: {stats.get('file_count', 'N/A')}")
+        print(f"   Last modified: {stats.get('last_modified', 'N/A')}")
+        print(f"   Last indexed: {stats.get('last_indexed', 'N/A')}")
         
-        # Get counts by type
-        sectors = client.get_sectors()
-        companies = client.get_companies()
-        posts = client.get_posts(limit=1000)
-        
-        print(f"\n📈 Document Breakdown:")
-        print(f"   Sectors: {len(sectors)}")
-        print(f"   Companies: {len(companies)}")
-        print(f"   Posts: {len(posts)}")
+        # Get counts by type using list_inputs
+        try:
+            all_docs = client.list_inputs()
+            sectors = [d for d in all_docs if d.get('metadata', {}).get('type') == 'sector' or d.get('type') == 'sector']
+            companies = [d for d in all_docs if d.get('metadata', {}).get('type') == 'company' or d.get('type') == 'company']
+            posts = [d for d in all_docs if d.get('metadata', {}).get('type') == 'post' or d.get('type') == 'post']
+            
+            print(f"\n📈 Document Breakdown:")
+            print(f"   Total documents: {len(all_docs)}")
+            print(f"   Sectors: {len(sectors)}")
+            print(f"   Companies: {len(companies)}")
+            print(f"   Posts: {len(posts)}")
+        except Exception as e:
+            print(f"\n📈 Document Breakdown: Could not fetch ({e})")
         
     except Exception as e:
         print(f"❌ Error: {e}")
@@ -403,6 +414,29 @@ def cmd_posts(args):
         print(f"❌ Error: {e}")
 
 
+def cmd_raw(args):
+    """Show raw API responses for debugging."""
+    client = PathwayQueryClient(host=args.host, port=args.port)
+    
+    print(f"\n🔧 Raw API Response for /{args.endpoint}:")
+    print("=" * 60)
+    
+    try:
+        if args.endpoint == 'statistics':
+            response = client.get_statistics()
+        elif args.endpoint == 'inputs':
+            response = client.list_inputs()
+        elif args.endpoint == 'retrieve':
+            response = client.retrieve(query=args.query, k=5)
+        
+        print(json.dumps(response, indent=2, default=str))
+        
+    except Exception as e:
+        print(f"❌ Error: {e}")
+        import traceback
+        traceback.print_exc()
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Query the Pathway Vector Store for social media analytics"
@@ -446,6 +480,12 @@ def main():
     posts_parser.add_argument('-n', '--limit', type=int, default=20, help='Max results')
     posts_parser.add_argument('-v', '--verbose', action='store_true', help='Show full text')
     posts_parser.set_defaults(func=cmd_posts)
+    
+    # Raw debug command
+    raw_parser = subparsers.add_parser('raw', help='Show raw API responses for debugging')
+    raw_parser.add_argument('endpoint', choices=['statistics', 'inputs', 'retrieve'], help='API endpoint to call')
+    raw_parser.add_argument('-q', '--query', default='test', help='Query for retrieve endpoint')
+    raw_parser.set_defaults(func=cmd_raw)
     
     args = parser.parse_args()
     
