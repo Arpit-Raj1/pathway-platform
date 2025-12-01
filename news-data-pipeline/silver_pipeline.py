@@ -5,10 +5,10 @@ Enriches processed GDELT events with:
 - Event categorization (CAMEO codes)
 - Sentiment analysis
 - Geographic region classification
-- Article content scraping (optional)
+- Article content scraping (optional, parallel)
 
 When SKIP_SCRAPING=true, uses mock data to test pipeline flow.
-When SKIP_SCRAPING=false, actually scrapes articles using Firecrawl.
+When SKIP_SCRAPING=false, actually scrapes articles using Firecrawl with parallel workers.
 """
 
 import os
@@ -20,8 +20,6 @@ import json
 import requests
 import hashlib
 from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor, as_completed
-import threading
 
 # ============ LOGGING ============
 logging.basicConfig(
@@ -37,6 +35,9 @@ FIRECRAWL_URL = os.environ.get("FIRECRAWL_URL", "http://firecrawl-api:3002")
 SKIP_SCRAPING = os.environ.get("SKIP_SCRAPING", "true").lower() == "true"
 SCRAPE_TIMEOUT = int(os.environ.get("SCRAPE_TIMEOUT", "30"))
 CACHE_DIR = os.environ.get("SCRAPE_CACHE_DIR", "data/cache")
+SCRAPE_WORKERS = int(
+    os.environ.get("SCRAPE_WORKERS", "10")
+)  # Parallel scrape workers (async_executor capacity)
 
 Path(CACHE_DIR).mkdir(parents=True, exist_ok=True)
 
@@ -67,6 +68,7 @@ logger.info(f"  Input topic: {PROCESSED_TOPIC}")
 logger.info(f"  Output topic: {ENRICHED_TOPIC}")
 logger.info(f"  Firecrawl: {FIRECRAWL_URL}")
 logger.info(f"  SKIP_SCRAPING: {SKIP_SCRAPING}")
+logger.info(f"  SCRAPE_WORKERS: {SCRAPE_WORKERS}")
 logger.info(f"  Debug: {FROM_BRONZE_FILE} -> {TO_GOLD_FILE}")
 logger.info("=" * 60)
 
@@ -103,25 +105,11 @@ def set_cached(url, data):
         pass
 
 
-# ============ SCRAPING ============
-def scrape_article(url):
-    """Scrape article, return dict with title/content/tags. Uses cache."""
-    if not url:
-        return {"title": "", "content": "", "tags": "[]"}
-
-    cached = get_cached(url)
-    if cached:
-        logger.debug(f"[CACHE] {url[:50]}")
-        return cached
-
-    if SKIP_SCRAPING:
-        data = {"title": f"[Mock] {url[:30]}", "content": "Mock content", "tags": "[]"}
-        set_cached(url, data)
-        logger.info(f"[MOCK] {url[:50]}")
-        return data
-
+# ============ PARALLEL SCRAPING ============
+def _do_scrape_request(url):
+    """Actually perform the scrape request (runs in thread pool)"""
     try:
-        logger.info(f"[SCRAPE] {url[:50]}...")
+        logger.info(f"[SCRAPE] {url[:60]}...")
         resp = requests.post(
             f"{FIRECRAWL_URL}/v1/scrape",
             json={
@@ -136,9 +124,7 @@ def scrape_article(url):
 
         if not result.get("success", True):
             logger.warning(f"[FAIL] {url[:50]}")
-            data = {"title": "", "content": "", "tags": "[]"}
-            set_cached(url, data)
-            return data
+            return {"title": "", "content": "", "tags": "[]"}
 
         api_data = result.get("data", {}) or {}
         meta = api_data.get("metadata", {}) or {}
@@ -150,31 +136,67 @@ def scrape_article(url):
             tags = [tags]
 
         data = {"title": title, "content": content, "tags": json.dumps(tags)}
-        set_cached(url, data)
         logger.info(f"[OK] {url[:50]} t={len(title)} c={len(content)}")
         return data
 
     except Exception as e:
         logger.error(f"[ERR] {url[:50]}: {e}")
-        data = {"title": "", "content": "", "tags": "[]"}
-        set_cached(url, data)
-        return data
+        return {"title": "", "content": "", "tags": "[]"}
 
 
 # ============ UDFs ============
-@pw.udf
-def get_title(url: str) -> str:
-    return scrape_article(url).get("title", "")
+@pw.udf(executor=pw.udfs.async_executor(capacity=SCRAPE_WORKERS))
+def scrape_and_get_all(url: str) -> str:
+    """Scrape URL and return JSON with title, content, tags. Runs in parallel via async_executor."""
+    if not url:
+        return json.dumps({"title": "", "content": "", "tags": "[]"})
+
+    # Check cache first (fast path)
+    cached = get_cached(url)
+    if cached:
+        logger.debug(f"[CACHE_HIT] {url[:40]}")
+        return json.dumps(cached)
+
+    if SKIP_SCRAPING:
+        data = {"title": f"[Mock] {url[:30]}", "content": "Mock content", "tags": "[]"}
+        set_cached(url, data)
+        logger.info(f"[MOCK] {url[:50]}")
+        return json.dumps(data)
+
+    # Actually scrape (this runs in ThreadPoolExecutor thanks to async_executor)
+    data = _do_scrape_request(url)
+    set_cached(url, data)
+    return json.dumps(data)
 
 
 @pw.udf
-def get_content(url: str) -> str:
-    return scrape_article(url).get("content", "")
+def extract_title(scraped_json: str) -> str:
+    """Extract title from scraped JSON"""
+    try:
+        data = json.loads(scraped_json)
+        return data.get("title", "")
+    except:
+        return ""
 
 
 @pw.udf
-def get_tags(url: str) -> str:
-    return scrape_article(url).get("tags", "[]")
+def extract_content(scraped_json: str) -> str:
+    """Extract content from scraped JSON"""
+    try:
+        data = json.loads(scraped_json)
+        return data.get("content", "")
+    except:
+        return ""
+
+
+@pw.udf
+def extract_tags(scraped_json: str) -> str:
+    """Extract tags from scraped JSON"""
+    try:
+        data = json.loads(scraped_json)
+        return data.get("tags", "[]")
+    except:
+        return "[]"
 
 
 @pw.udf
@@ -254,8 +276,32 @@ events = pw.io.kafka.read(
 # Debug: write raw input
 pw.io.jsonlines.write(events, FROM_BRONZE_FILE)
 
-# Enrich
-enriched = events.select(
+# Step 1: Scrape articles (one scrape per URL, with parallelism via thread pool)
+with_scraped = events.select(
+    **{
+        col: getattr(pw.this, col)
+        for col in [
+            "event_id",
+            "event_date",
+            "event_code",
+            "actor1_country",
+            "actor2_country",
+            "goldstein_scale",
+            "avg_tone",
+            "num_mentions",
+            "num_articles",
+            "latitude",
+            "longitude",
+            "country_code",
+            "source_url",
+            "timestamp_added",
+        ]
+    },
+    _scraped_data=scrape_and_get_all(pw.this.source_url),
+)
+
+# Step 2: Extract fields from scraped data
+enriched = with_scraped.select(
     event_id=pw.this.event_id,
     event_date=pw.this.event_date,
     event_code=pw.this.event_code,
@@ -273,9 +319,9 @@ enriched = events.select(
     region=get_region(pw.this.country_code),
     source_url=pw.this.source_url,
     timestamp_added=pw.this.timestamp_added,
-    article_title=get_title(pw.this.source_url),
-    article_context=get_content(pw.this.source_url),
-    article_tags=get_tags(pw.this.source_url),
+    article_title=extract_title(pw.this._scraped_data),
+    article_context=extract_content(pw.this._scraped_data),
+    article_tags=extract_tags(pw.this._scraped_data),
 )
 
 # Aggregates

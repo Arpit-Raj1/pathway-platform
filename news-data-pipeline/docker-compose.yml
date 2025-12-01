@@ -100,6 +100,7 @@ services:
             SCRAPE_TIMEOUT: 60
             SCRAPE_CACHE_DIR: /data/cache
             SKIP_SCRAPING: 'false'
+            SCRAPE_WORKERS: '10'
             FROM_BRONZE_FILE: /data/FROM_BRONZE.jsonl
             TO_GOLD_FILE: /data/TO_GOLD.jsonl
         command: python silver_pipeline.py
