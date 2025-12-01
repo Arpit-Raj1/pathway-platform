@@ -1,212 +1,307 @@
 """
-Silver Tier Pipeline - GDELT Event Enrichment with Article Scraping
+Silver Tier Pipeline - GDELT Event Enrichment
 
 Enriches processed GDELT events with:
-- Event categorization
+- Event categorization (CAMEO codes)
 - Sentiment analysis
 - Geographic region classification
-- Article content scraping and cleaning
-- Storage in Pathway tables
+- Article content scraping (optional, parallel)
+
+When SKIP_SCRAPING=true, uses mock data to test pipeline flow.
+When SKIP_SCRAPING=false, actually scrapes articles using Firecrawl with parallel workers.
 """
 
 import os
 import pathway as pw
 import logging
 import yaml
-from schemas.gdelt_event_schema import ProcessedEventSchema, EnrichedEventSchema
-from clean import scrape_with_metadata
+from schemas.gdelt_event_schema import ProcessedEventSchema
 import json
+import requests
+import hashlib
+from pathlib import Path
 
+# ============ LOGGING ============
 logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
 logger = logging.getLogger(__name__)
 
-# Load configuration
-with open('config.yaml', 'r') as file:
+# ============ CONFIGURATION ============
+with open("config.yaml", "r") as file:
     config = yaml.safe_load(file)
 
-# Get Firecrawl URL from environment or config
-FIRECRAWL_URL = os.environ.get('FIRECRAWL_URL', 'http://firecrawl-api:3002')
+FIRECRAWL_URL = os.environ.get("FIRECRAWL_URL", "http://firecrawl-api:3002")
+SKIP_SCRAPING = os.environ.get("SKIP_SCRAPING", "true").lower() == "true"
+SCRAPE_TIMEOUT = int(os.environ.get("SCRAPE_TIMEOUT", "30"))
+CACHE_DIR = os.environ.get("SCRAPE_CACHE_DIR", "data/cache")
+SCRAPE_WORKERS = int(
+    os.environ.get("SCRAPE_WORKERS", "10")
+)  # Parallel scrape workers (async_executor capacity)
 
-# Kafka settings
+Path(CACHE_DIR).mkdir(parents=True, exist_ok=True)
+
 rdkafka_settings = {
-    "bootstrap.servers": os.environ.get('KAFKA_BROKER', config['kafka']['broker']),
+    "bootstrap.servers": os.environ.get("KAFKA_BROKER", config["kafka"]["broker"]),
     "security.protocol": "plaintext",
-    "group.id": os.environ.get('KAFKA_GROUP_ID', config['kafka']['group_id'] + '-silver'),
-    "session.timeout.ms": str(config['pipeline']['session_timeout_ms']),
+    "group.id": os.environ.get(
+        "KAFKA_GROUP_ID", config["kafka"]["group_id"] + "-silver"
+    ),
+    "session.timeout.ms": str(config["pipeline"]["session_timeout_ms"]),
     "auto.offset.reset": "earliest",
 }
 
-PROCESSED_TOPIC = os.environ.get('PROCESSED_GDELT_TOPIC', config['kafka']['processed_topic'])
-ENRICHED_TOPIC = os.environ.get('ENRICHED_GDELT_TOPIC', config['kafka']['enriched_topic'])
+PROCESSED_TOPIC = os.environ.get(
+    "PROCESSED_GDELT_TOPIC", config["kafka"]["processed_topic"]
+)
+ENRICHED_TOPIC = os.environ.get(
+    "ENRICHED_GDELT_TOPIC", config["kafka"]["enriched_topic"]
+)
+FROM_BRONZE_FILE = os.getenv("FROM_BRONZE_FILE", "FROM_BRONZE.jsonl")
+TO_GOLD_FILE = os.getenv("TO_GOLD_FILE", "TO_GOLD.jsonl")
 
-logger.info(f"Silver Pipeline starting...")
-logger.info(f"Reading from topic: {PROCESSED_TOPIC}")
-logger.info(f"Writing to topic: {ENRICHED_TOPIC}")
-logger.info(f"Firecrawl URL: {FIRECRAWL_URL}")
+logger.info("=" * 60)
+logger.info("SILVER PIPELINE STARTING")
+logger.info("=" * 60)
+logger.info(f"  Kafka: {rdkafka_settings['bootstrap.servers']}")
+logger.info(f"  Input topic: {PROCESSED_TOPIC}")
+logger.info(f"  Output topic: {ENRICHED_TOPIC}")
+logger.info(f"  Firecrawl: {FIRECRAWL_URL}")
+logger.info(f"  SKIP_SCRAPING: {SKIP_SCRAPING}")
+logger.info(f"  SCRAPE_WORKERS: {SCRAPE_WORKERS}")
+logger.info(f"  Debug: {FROM_BRONZE_FILE} -> {TO_GOLD_FILE}")
+logger.info("=" * 60)
 
-# Read processed events from Kafka
-processed_events = pw.io.kafka.read(
+# ============ SIMPLE CACHE ============
+_cache = {}
+
+
+def cache_path(url):
+    h = hashlib.md5(url.encode()).hexdigest()[:16]
+    return os.path.join(CACHE_DIR, f"{h}.json")
+
+
+def get_cached(url):
+    if url in _cache:
+        return _cache[url]
+    try:
+        p = cache_path(url)
+        if os.path.exists(p):
+            with open(p, "r") as f:
+                data = json.load(f)
+                _cache[url] = data
+                return data
+    except:
+        pass
+    return None
+
+
+def set_cached(url, data):
+    _cache[url] = data
+    try:
+        with open(cache_path(url), "w") as f:
+            json.dump(data, f)
+    except:
+        pass
+
+
+# ============ PARALLEL SCRAPING ============
+def _do_scrape_request(url):
+    """Actually perform the scrape request (runs in thread pool)"""
+    try:
+        logger.info(f"[SCRAPE] {url[:60]}...")
+        resp = requests.post(
+            f"{FIRECRAWL_URL}/v1/scrape",
+            json={
+                "url": url,
+                "formats": ["markdown"],
+                "timeout": SCRAPE_TIMEOUT * 1000,
+            },
+            timeout=SCRAPE_TIMEOUT,
+        )
+        resp.raise_for_status()
+        result = resp.json()
+
+        if not result.get("success", True):
+            logger.warning(f"[FAIL] {url[:50]}")
+            return {"title": "", "content": "", "tags": "[]"}
+
+        api_data = result.get("data", {}) or {}
+        meta = api_data.get("metadata", {}) or {}
+
+        title = meta.get("ogTitle", "") or meta.get("title", "") or ""
+        content = (api_data.get("markdown", "") or "")[:5000]
+        tags = meta.get("article:tag", []) or meta.get("keywords", []) or []
+        if isinstance(tags, str):
+            tags = [tags]
+
+        data = {"title": title, "content": content, "tags": json.dumps(tags)}
+        logger.info(f"[OK] {url[:50]} t={len(title)} c={len(content)}")
+        return data
+
+    except Exception as e:
+        logger.error(f"[ERR] {url[:50]}: {e}")
+        return {"title": "", "content": "", "tags": "[]"}
+
+
+# ============ UDFs ============
+@pw.udf(executor=pw.udfs.async_executor(capacity=SCRAPE_WORKERS))
+def scrape_and_get_all(url: str) -> str:
+    """Scrape URL and return JSON with title, content, tags. Runs in parallel via async_executor."""
+    if not url:
+        return json.dumps({"title": "", "content": "", "tags": "[]"})
+
+    # Check cache first (fast path)
+    cached = get_cached(url)
+    if cached:
+        logger.debug(f"[CACHE_HIT] {url[:40]}")
+        return json.dumps(cached)
+
+    if SKIP_SCRAPING:
+        data = {"title": f"[Mock] {url[:30]}", "content": "Mock content", "tags": "[]"}
+        set_cached(url, data)
+        logger.info(f"[MOCK] {url[:50]}")
+        return json.dumps(data)
+
+    # Actually scrape (this runs in ThreadPoolExecutor thanks to async_executor)
+    data = _do_scrape_request(url)
+    set_cached(url, data)
+    return json.dumps(data)
+
+
+@pw.udf
+def extract_title(scraped_json: str) -> str:
+    """Extract title from scraped JSON"""
+    try:
+        data = json.loads(scraped_json)
+        return data.get("title", "")
+    except:
+        return ""
+
+
+@pw.udf
+def extract_content(scraped_json: str) -> str:
+    """Extract content from scraped JSON"""
+    try:
+        data = json.loads(scraped_json)
+        return data.get("content", "")
+    except:
+        return ""
+
+
+@pw.udf
+def extract_tags(scraped_json: str) -> str:
+    """Extract tags from scraped JSON"""
+    try:
+        data = json.loads(scraped_json)
+        return data.get("tags", "[]")
+    except:
+        return "[]"
+
+
+@pw.udf
+def categorize_event(code: str) -> str:
+    if not code:
+        return "Unknown"
+    root = code[:2] if len(code) >= 2 else "00"
+    if root in ["01", "02", "03", "04", "05"]:
+        return "Verbal Cooperation"
+    if root in ["06", "07", "08"]:
+        return "Material Cooperation"
+    if root in ["09", "10", "11", "12", "13"]:
+        return "Verbal Conflict"
+    if root in ["14", "15", "16", "17", "18", "19", "20"]:
+        return "Material Conflict"
+    return "Other"
+
+
+@pw.udf
+def categorize_sentiment(tone: float) -> str:
+    if tone is None:
+        return "Neutral"
+    if tone > 5.0:
+        return "Positive"
+    if tone < -5.0:
+        return "Negative"
+    return "Neutral"
+
+
+@pw.udf
+def get_region(cc: str) -> str:
+    if not cc:
+        return "Unknown"
+    regions = {
+        "US": "North America",
+        "CA": "North America",
+        "MX": "North America",
+        "GB": "Europe",
+        "FR": "Europe",
+        "DE": "Europe",
+        "IT": "Europe",
+        "ES": "Europe",
+        "RU": "Europe",
+        "PL": "Europe",
+        "UA": "Europe",
+        "CN": "Asia",
+        "IN": "Asia",
+        "JP": "Asia",
+        "KR": "Asia",
+        "ID": "Asia",
+        "SA": "Middle East",
+        "IR": "Middle East",
+        "IQ": "Middle East",
+        "IL": "Middle East",
+        "EG": "Africa",
+        "NG": "Africa",
+        "ZA": "Africa",
+        "BR": "South America",
+        "AR": "South America",
+        "AU": "Oceania",
+        "NZ": "Oceania",
+    }
+    return regions.get(cc, "Other")
+
+
+# ============ PIPELINE ============
+logger.info("Connecting to Kafka...")
+
+events = pw.io.kafka.read(
     rdkafka_settings,
     topic=PROCESSED_TOPIC,
     format="json",
     schema=ProcessedEventSchema,
-    autocommit_duration_ms=config['pipeline']['autocommit_duration_ms'],
+    autocommit_duration_ms=config["pipeline"]["autocommit_duration_ms"],
 )
 
-logger.info("Successfully connected to Kafka for reading processed events")
+# Debug: write raw input
+pw.io.jsonlines.write(events, FROM_BRONZE_FILE)
 
+# Step 1: Scrape articles (one scrape per URL, with parallelism via thread pool)
+with_scraped = events.select(
+    **{
+        col: getattr(pw.this, col)
+        for col in [
+            "event_id",
+            "event_date",
+            "event_code",
+            "actor1_country",
+            "actor2_country",
+            "goldstein_scale",
+            "avg_tone",
+            "num_mentions",
+            "num_articles",
+            "latitude",
+            "longitude",
+            "country_code",
+            "source_url",
+            "timestamp_added",
+        ]
+    },
+    _scraped_data=scrape_and_get_all(pw.this.source_url),
+)
 
-@pw.udf
-def scrape_and_clean_article(source_url: str) -> str:
-    """
-    Scrape article from source URL, clean it, and return first 5000 characters.
-    Uses Firecrawl API and clean.py utilities.
-    """
-    if not source_url or source_url == "":
-        return ""
-    
-    try:
-        # Scrape and clean the article
-        cleaned_text, _, _ = scrape_with_metadata(source_url, FIRECRAWL_URL)
-        
-        # Limit to first 5000 characters
-        if len(cleaned_text) > 5000:
-            cleaned_text = cleaned_text[:5000]
-        
-        logger.info(f"Successfully scraped and cleaned article from {source_url[:50]}...")
-        return cleaned_text
-    except Exception as e:
-        logger.error(f"Error scraping {source_url}: {e}")
-        return ""
-
-
-@pw.udf
-def scrape_article_tags(source_url: str) -> str:
-    """
-    Scrape article tags/keywords from source URL (from article:tag field).
-    Returns tags as JSON string.
-    """
-    if not source_url or source_url == "":
-        return "[]"
-    
-    try:
-        # Scrape and get tags
-        _, tags, _ = scrape_with_metadata(source_url, FIRECRAWL_URL)
-        
-        logger.info(f"Successfully scraped {len(tags)} tags from {source_url[:50]}...")
-        return json.dumps(tags) if tags else "[]"
-    except Exception as e:
-        logger.error(f"Error scraping tags from {source_url}: {e}")
-        return "[]"
-
-
-@pw.udf
-def scrape_article_title(source_url: str) -> str:
-    """
-    Scrape article title from source URL (from ogTitle field).
-    Returns title as string.
-    """
-    if not source_url or source_url == "":
-        return ""
-    
-    try:
-        # Scrape and get title
-        _, _, title = scrape_with_metadata(source_url, FIRECRAWL_URL)
-        
-        logger.info(f"Successfully scraped title from {source_url[:50]}...")
-        return title if title else ""
-    except Exception as e:
-        logger.error(f"Error scraping title from {source_url}: {e}")
-        return ""
-
-
-@pw.udf
-def categorize_event(event_code: str) -> str:
-    """
-    Categorize events using CAMEO quad classes:
-    1 = Verbal Cooperation
-    2 = Material Cooperation
-    3 = Verbal Conflict
-    4 = Material Conflict
-    """
-    if not event_code:
-        return "Unknown"
-    
-    root = event_code[:2] if len(event_code) >= 2 else "00"
-    
-    # CAMEO root codes to categories
-    if root in ['01', '02', '03', '04', '05']:
-        return "Verbal Cooperation"
-    elif root in ['06', '07', '08']:
-        return "Material Cooperation"
-    elif root in ['09', '10', '11', '12', '13']:
-        return "Verbal Conflict"
-    elif root in ['14', '15', '16', '17', '18', '19', '20']:
-        return "Material Conflict"
-    else:
-        return "Other"
-
-
-@pw.udf
-def categorize_sentiment(avg_tone: float) -> str:
-    """
-    Categorize sentiment based on average tone
-    GDELT tone ranges from -100 (very negative) to +100 (very positive)
-    """
-    if avg_tone is None:
-        return "Neutral"
-    
-    if avg_tone > 5.0:
-        return "Positive"
-    elif avg_tone < -5.0:
-        return "Negative"
-    else:
-        return "Neutral"
-
-
-@pw.udf
-def get_region(country_code: str) -> str:
-    """Map country codes to regions"""
-    if not country_code:
-        return "Unknown"
-    
-    # Simplified regional mapping
-    regions = {
-        # North America
-        'US': 'North America', 'CA': 'North America', 'MX': 'North America',
-        
-        # Europe
-        'GB': 'Europe', 'FR': 'Europe', 'DE': 'Europe', 'IT': 'Europe',
-        'ES': 'Europe', 'RU': 'Europe', 'PL': 'Europe', 'UA': 'Europe',
-        
-        # Asia
-        'CN': 'Asia', 'IN': 'Asia', 'JP': 'Asia', 'KR': 'Asia',
-        'ID': 'Asia', 'TH': 'Asia', 'VN': 'Asia', 'PK': 'Asia',
-        
-        # Middle East
-        'SA': 'Middle East', 'IR': 'Middle East', 'IQ': 'Middle East',
-        'SY': 'Middle East', 'IL': 'Middle East', 'AE': 'Middle East',
-        
-        # Africa
-        'EG': 'Africa', 'NG': 'Africa', 'ZA': 'Africa', 'KE': 'Africa',
-        'ET': 'Africa', 'GH': 'Africa',
-        
-        # South America
-        'BR': 'South America', 'AR': 'South America', 'CL': 'South America',
-        'CO': 'South America', 'PE': 'South America',
-        
-        # Oceania
-        'AU': 'Oceania', 'NZ': 'Oceania',
-    }
-    
-    return regions.get(country_code, "Other")
-
-
-# Enrich events with additional analysis including scraped article content
-enriched_events = processed_events.select(
+# Step 2: Extract fields from scraped data
+enriched = with_scraped.select(
     event_id=pw.this.event_id,
     event_date=pw.this.event_date,
     event_code=pw.this.event_code,
@@ -224,40 +319,13 @@ enriched_events = processed_events.select(
     region=get_region(pw.this.country_code),
     source_url=pw.this.source_url,
     timestamp_added=pw.this.timestamp_added,
-    article_title=scrape_article_title(pw.this.source_url),  # Article title from ogTitle
-    article_context=scrape_and_clean_article(pw.this.source_url),  # Scraped & cleaned content
-    article_tags=scrape_article_tags(pw.this.source_url),  # Tags/keywords from article:tag
+    article_title=extract_title(pw.this._scraped_data),
+    article_context=extract_content(pw.this._scraped_data),
+    article_tags=extract_tags(pw.this._scraped_data),
 )
 
-# Create a Pathway table to store enriched events with article context
-enriched_events_table = enriched_events.select(
-    pw.this.event_id,
-    pw.this.event_date,
-    pw.this.event_code,
-    pw.this.event_category,
-    pw.this.actor1_country,
-    pw.this.actor2_country,
-    pw.this.goldstein_scale,
-    pw.this.avg_tone,
-    pw.this.sentiment_category,
-    pw.this.num_mentions,
-    pw.this.num_articles,
-    pw.this.latitude,
-    pw.this.longitude,
-    pw.this.country_code,
-    pw.this.region,
-    pw.this.source_url,
-    pw.this.timestamp_added,
-    pw.this.article_title,
-    pw.this.article_context,
-    pw.this.article_tags,
-)
-
-# Aggregate events by country and category
-country_aggregates = enriched_events_table.groupby(
-    pw.this.country_code,
-    pw.this.event_category
-).reduce(
+# Aggregates
+aggregates = enriched.groupby(pw.this.country_code, pw.this.event_category).reduce(
     country_code=pw.this.country_code,
     event_category=pw.this.event_category,
     event_count=pw.reducers.count(),
@@ -266,26 +334,13 @@ country_aggregates = enriched_events_table.groupby(
     total_mentions=pw.reducers.sum(pw.this.num_mentions),
 )
 
-# Write enriched events with article context to Kafka
-pw.io.kafka.write(
-    enriched_events_table,
-    rdkafka_settings,
-    topic_name=ENRICHED_TOPIC,
-    format="json",
-)
+# Output to Kafka
+pw.io.kafka.write(enriched, rdkafka_settings, topic_name=ENRICHED_TOPIC, format="json")
 
-logger.info(f"Writing enriched events to topic: {ENRICHED_TOPIC}")
+# Output to files
+pw.io.jsonlines.write(enriched, TO_GOLD_FILE)
+pw.io.jsonlines.write(enriched, "enriched_events.jsonl")
+pw.io.jsonlines.write(aggregates, "country_aggregates.jsonl")
 
-# Also write enriched events and aggregates to files
-ENRICHED_FILE = os.getenv("ENRICHED_FILE", "enriched_events.jsonl")
-AGGREGATES_FILE = os.getenv("AGGREGATES_FILE", "country_aggregates.jsonl")
-
-pw.io.jsonlines.write(enriched_events_table, ENRICHED_FILE)
-pw.io.jsonlines.write(country_aggregates, AGGREGATES_FILE)
-
-logger.info(f"Also writing to files: {ENRICHED_FILE}, {AGGREGATES_FILE}")
-logger.info(f"Enriched events table includes article title, context (max 5000 chars), and tags")
-
-# Run the pipeline
-logger.info("Starting Silver pipeline execution...")
+logger.info("Pipeline ready. Starting pw.run()...")
 pw.run()

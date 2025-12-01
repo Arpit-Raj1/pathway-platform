@@ -1,146 +1,163 @@
 services:
-  # Kafka broker (KRaft mode - no Zookeeper needed)
-  kafka:
-    image: apache/kafka:3.7.0
-    hostname: kafka
-    container_name: gdelt-kafka
-    ports:
-      - "9092:9092"
-      - "9093:9093"
-    environment:
-      KAFKA_NODE_ID: 1
-      KAFKA_PROCESS_ROLES: 'broker,controller'
-      KAFKA_CONTROLLER_QUORUM_VOTERS: '1@kafka:9093'
-      KAFKA_LISTENERS: 'PLAINTEXT://:9092,CONTROLLER://:9093'
-      KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:9092'
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT'
-      KAFKA_INTER_BROKER_LISTENER_NAME: 'PLAINTEXT'
-      KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER'
-      KAFKA_LOG_DIRS: '/tmp/kraft-combined-logs'
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
-      CLUSTER_ID: 'MkU3OEVBNTcwNTJENDM2Qk'
-    networks:
-      - gdelt-network
-    healthcheck:
-      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 10
-      start_period: 30s
+    # Kafka broker (KRaft mode - no Zookeeper needed)
+    kafka:
+        image: apache/kafka:3.7.0
+        hostname: kafka
+        container_name: gdelt-kafka
+        ports:
+            - '9092:9092'
+            - '9093:9093'
+        environment:
+            KAFKA_NODE_ID: 1
+            KAFKA_PROCESS_ROLES: 'broker,controller'
+            KAFKA_CONTROLLER_QUORUM_VOTERS: '1@kafka:9093'
+            KAFKA_LISTENERS: 'PLAINTEXT://:9092,CONTROLLER://:9093'
+            KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:9092'
+            KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT'
+            KAFKA_INTER_BROKER_LISTENER_NAME: 'PLAINTEXT'
+            KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER'
+            KAFKA_LOG_DIRS: '/tmp/kraft-combined-logs'
+            KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+            KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+            KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+            CLUSTER_ID: 'MkU3OEVBNTcwNTJENDM2Qk'
+        networks:
+            - gdelt-network
+        healthcheck:
+            test:
+                ['CMD-SHELL', '/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 || exit 1']
+            interval: 30s
+            timeout: 10s
+            retries: 10
+            start_period: 30s
 
-  # GDELT Data Fetcher Service
-  gdelt-fetcher:
-    build:
-      context: .
-      dockerfile: Dockerfile.base
-      platforms:
-        - linux/arm64
-    container_name: gdelt-fetcher
-    depends_on:
-      kafka:
-        condition: service_healthy
-    environment:
-      KAFKA_BROKER: kafka:9092
-      RAW_GDELT_TOPIC: raw_gdelt_events
-      GDELT_POLL_INTERVAL: 900  # 15 minutes
-    command: python gdelt_fetcher.py
-    networks:
-      - gdelt-network
-    restart: unless-stopped
+    # GDELT Data Fetcher Service
+    gdelt-fetcher:
+        build:
+            context: .
+            dockerfile: Dockerfile.base
+            platforms:
+                - linux/arm64
+        container_name: gdelt-fetcher
+        depends_on:
+            kafka:
+                condition: service_healthy
+        environment:
+            KAFKA_BROKER: kafka:9092
+            RAW_GDELT_TOPIC: raw_gdelt_events
+            GDELT_POLL_INTERVAL: 900 # 15 minutes
+        command: python gdelt_fetcher.py
+        networks:
+            - gdelt-network
+        restart: unless-stopped
 
-  # Bronze Tier - Raw event processing
-  bronze-pipeline:
-    build:
-      context: .
-      dockerfile: Dockerfile.base
-      platforms:
-        - linux/arm64
-    container_name: gdelt-bronze-pipeline
-    depends_on:
-      kafka:
-        condition: service_healthy
-    environment:
-      KAFKA_BROKER: kafka:9092
-      RAW_GDELT_TOPIC: raw_gdelt_events
-      PROCESSED_GDELT_TOPIC: processed_gdelt_events
-      KAFKA_GROUP_ID: gdelt-bronze-group
-      OUTPUT_FILE: /data/processed_events.jsonl
-    command: python bronze_pipeline.py
-    volumes:
-      - ./data:/data
-    networks:
-      - gdelt-network
-    restart: unless-stopped
+    # Bronze Tier - Raw event processing
+    bronze-pipeline:
+        build:
+            context: .
+            dockerfile: Dockerfile.base
+            platforms:
+                - linux/arm64
+        container_name: gdelt-bronze-pipeline
+        depends_on:
+            kafka:
+                condition: service_healthy
+        environment:
+            KAFKA_BROKER: kafka:9092
+            RAW_GDELT_TOPIC: raw_gdelt_events
+            PROCESSED_GDELT_TOPIC: processed_gdelt_events
+            KAFKA_GROUP_ID: gdelt-bronze-group
+            OUTPUT_FILE: /data/processed_events.jsonl
+        command: python bronze_pipeline.py
+        volumes:
+            - ./data:/data
+            - ./:/app:cached,z
+        networks:
+            - gdelt-network
+        restart: unless-stopped
 
-  # Silver Tier - Event enrichment
-  silver-pipeline:
-    build:
-      context: .
-      dockerfile: Dockerfile.base
-      platforms:
-        - linux/arm64
-    container_name: gdelt-silver-pipeline
-    depends_on:
-      kafka:
-        condition: service_healthy
-      bronze-pipeline:
-        condition: service_started
-    environment:
-      KAFKA_BROKER: kafka:9092
-      PROCESSED_GDELT_TOPIC: processed_gdelt_events
-      ENRICHED_GDELT_TOPIC: enriched_gdelt_events
-      KAFKA_GROUP_ID: gdelt-silver-group
-      ENRICHED_FILE: /data/enriched_events.jsonl
-      AGGREGATES_FILE: /data/country_aggregates.jsonl
-    command: python silver_pipeline.py
-    volumes:
-      - ./data:/data
-    networks:
-      - gdelt-network
-    restart: unless-stopped
+    # Silver Tier - Event enrichment
+    silver-pipeline:
+        build:
+            context: .
+            dockerfile: Dockerfile.base
+            platforms:
+                - linux/arm64
+        container_name: gdelt-silver-pipeline
+        depends_on:
+            kafka:
+                condition: service_healthy
+            bronze-pipeline:
+                condition: service_started
+        environment:
+            KAFKA_BROKER: kafka:9092
+            PROCESSED_GDELT_TOPIC: processed_gdelt_events
+            ENRICHED_GDELT_TOPIC: enriched_gdelt_events
+            KAFKA_GROUP_ID: gdelt-silver-group
+            ENRICHED_FILE: /data/enriched_events.jsonl
+            AGGREGATES_FILE: /data/country_aggregates.jsonl
+            FIRECRAWL_URL: http://firecrawl-api:3002
+            SCRAPE_TIMEOUT: 60
+            SCRAPE_CACHE_DIR: /data/cache
+            SKIP_SCRAPING: 'false'
+            SCRAPE_WORKERS: '10'
+            FROM_BRONZE_FILE: /data/FROM_BRONZE.jsonl
+            TO_GOLD_FILE: /data/TO_GOLD.jsonl
+        command: python silver_pipeline.py
+        volumes:
+            - ./data:/data
+            - ./:/app:cached,z
+        networks:
+            - gdelt-network
+            - kafka-network
+            - gdelt-shared-network
+        restart: unless-stopped
 
-  # Gold Tier - Pathway Vector Store for RAG
-  gold-pipeline:
-    build:
-      context: .
-      dockerfile: Dockerfile.gold
-      platforms:
-        - linux/arm64
-    container_name: gdelt-gold-pipeline
-    depends_on:
-      kafka:
-        condition: service_healthy
-      silver-pipeline:
-        condition: service_started
-    ports:
-      - "8765:8765"
-    environment:
-      KAFKA_BROKER: kafka:9092
-      ENRICHED_GDELT_TOPIC: enriched_gdelt_events
-      KAFKA_GROUP_ID: gdelt-gold-group
-      VECTOR_STORE_HOST: 0.0.0.0
-      VECTOR_STORE_PORT: 8765
-      EMBEDDING_MODEL: all-MiniLM-L6-v2
-      CACHE_DIR: /data/cache
-    command: python pathway_vector_pipeline.py
-    volumes:
-      - ./data:/data
-    networks:
-      - gdelt-network
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8765/v1/statistics || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
-      start_period: 60s
+    # Gold Tier - Pathway Vector Store for RAG
+    gold-pipeline:
+        build:
+            context: .
+            dockerfile: Dockerfile.gold
+            platforms:
+                - linux/arm64
+        container_name: gdelt-gold-pipeline
+        depends_on:
+            kafka:
+                condition: service_healthy
+            silver-pipeline:
+                condition: service_started
+        ports:
+            - '8765:8765'
+        environment:
+            KAFKA_BROKER: kafka:9092
+            ENRICHED_GDELT_TOPIC: enriched_gdelt_events
+            KAFKA_GROUP_ID: gdelt-gold-group
+            VECTOR_STORE_HOST: 0.0.0.0
+            VECTOR_STORE_PORT: 8765
+            EMBEDDING_MODEL: all-MiniLM-L6-v2
+            CACHE_DIR: /data/cache
+        command: python pathway_vector_pipeline.py
+        volumes:
+            - ./data:/data
+            - ./:/app:cached,z
+        networks:
+            - gdelt-network
+        restart: unless-stopped
+        healthcheck:
+            test: ['CMD-SHELL', 'curl -f http://localhost:8765/v1/statistics || exit 1']
+            interval: 30s
+            timeout: 10s
+            retries: 5
+            start_period: 60s
 
 networks:
-  gdelt-network:
-    driver: bridge
+    gdelt-network:
+        driver: bridge
+    kafka-network:
+        driver: bridge
+    gdelt-shared-network:
+        external: true
 
 volumes:
-  kafka-data:
-  pathway-cache:
+    kafka-data:
+    pathway-cache:
