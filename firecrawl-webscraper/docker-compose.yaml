@@ -72,6 +72,7 @@ services:
             PORT: ${INTERNAL_PORT:-3002}
             EXTRACT_WORKER_PORT: ${EXTRACT_WORKER_PORT:-3004}
             WORKER_PORT: ${WORKER_PORT:-3005}
+            NUQ_WORKER_COUNT: '10'
             ENV: local
             REDIS_URL: redis://redis:6379
         depends_on:
