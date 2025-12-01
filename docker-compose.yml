@@ -127,15 +127,15 @@ services:
     ports:
       - "8123:8123"
 
-  # replay-stream-service:
-  #   build: ./stock-data-pipelines/replay-stream-service/
-  #   networks:
-  #     - kafka-network
-  #   depends_on:
-  #     kafka:
-  #       condition: service_healthy
-  #   environment:
-  #     KAFKA_BROKER: kafka:9092
+  replay-stream-service:
+    build: ./stock-data-pipelines/replay-stream-service/
+    networks:
+      - kafka-network
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_BROKER: kafka:9092
 
   stock-bronze-tier-pipeline:
     build: ./stock-data-pipelines/bronze-tier-pipeline/
