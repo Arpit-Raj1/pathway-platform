@@ -13,8 +13,8 @@ logger = logging.getLogger(__name__)
 
 def append_indicators(
     stream,
-    duration_ms=int(datetime.timedelta(seconds=60).total_seconds() * 1000),
-    hop_ms=int(datetime.timedelta(seconds=5).total_seconds() * 1000)
+    duration_ms=int(datetime.timedelta(minutes=5).total_seconds() * 1000),
+    hop_ms=int(datetime.timedelta(minutes=1).total_seconds() * 1000)
 ):
     stream = stream.windowby(
         pw.this.timestamp_ms,
@@ -26,10 +26,10 @@ def append_indicators(
     ).reduce(
         ticker=pw.this._pw_instance,
         timestamp_ms=pw.this._pw_window_end,
-        open=pw.reducers.earliest(pw.this.open),
+        open=pw.reducers.argmin(pw.this.timestamp_ms, pw.this.open),
         high=pw.reducers.max(pw.this.high),
         low=pw.reducers.min(pw.this.low),
-        close=pw.reducers.latest(pw.this.close),
+        close=pw.reducers.argmax(pw.this.timestamp_ms, pw.this.close),
         volume=pw.reducers.avg(pw.this.volume),
     )
 
@@ -37,7 +37,7 @@ def append_indicators(
         pw.this.timestamp_ms,
         window=pw.temporal.sliding(
             hop=hop_ms,
-            duration=(14 * duration_ms) # TODO ???
+            duration=(14 * duration_ms)
         ),
         instance=pw.this.ticker
     ).reduce(
@@ -54,7 +54,7 @@ def append_indicators(
         pw.this.timestamp_ms,
         window=pw.temporal.sliding(
             hop=hop_ms,
-            duration=(12 * duration_ms) # TODO ???
+            duration=(12 * duration_ms)
         ),
         instance=pw.this.ticker
     ).reduce(
@@ -68,7 +68,7 @@ def append_indicators(
         pw.this.timestamp_ms,
         window=pw.temporal.sliding(
             hop=hop_ms,
-            duration=(26 * duration_ms) # TODO ???
+            duration=(26 * duration_ms)
         ),
         instance=pw.this.ticker
     ).reduce(
@@ -78,53 +78,53 @@ def append_indicators(
         ema_26=ema(pw.make_tuple(26, pw.this.close))
     )
 
-    macd = ema_12.interval_join(
+    macd = ema_12.join(
         ema_26,
-        ema_12.timestamp_ms,
-        ema_26.timestamp_ms,
-        pw.temporal.interval(0, 0),
-        ema_12.ticker == ema_26.ticker
+        pw.left.ticker == pw.right.ticker,
+        pw.left.timestamp_ms == pw.right.timestamp_ms,
+        #left_exactly_once=True,
+        #right_exactly_once=True
     ).select(
-        ema_12.ticker,
-        ema_12.timestamp_ms,
+        pw.left.ticker,
+        pw.left.timestamp_ms,
 
-        macd=(ema_12.ema_12 - ema_26.ema_26)
+        macd=(pw.left.ema_12 - pw.right.ema_26)
     )
 
     macd_and_signal = macd.windowby(
         pw.this.timestamp_ms,
         window=pw.temporal.sliding(
             hop=hop_ms,
-            duration=(9 * duration_ms) # TODO ???
+            duration=(9 * duration_ms)
         ),
         instance=pw.this.ticker
     ).reduce(
         ticker=pw.this._pw_instance,
         timestamp_ms=pw.this._pw_window_end,
 
-        macd=pw.reducers.latest(pw.this.macd),
+        macd=pw.reducers.argmax(pw.this.timestamp_ms, pw.this.macd),
         macd_signal=ema(pw.make_tuple(9, pw.this.macd))
     )
 
-    all_inds = inds1.interval_join(
+    all_inds = inds1.join(
         macd_and_signal,
-        inds1.timestamp_ms,
-        macd_and_signal.timestamp_ms,
-        pw.temporal.interval(0, 0),
-        inds1.ticker == macd_and_signal.ticker
+        pw.left.ticker == pw.right.ticker,
+        pw.left.timestamp_ms == pw.right.timestamp_ms,
+        #left_exactly_once=True,
+        #right_exactly_once=True
     ).select(
         *inds1,
-        #macd_and_signal.macd,
-        #macd_and_signal.macd_signal,
+        macd_and_signal.macd,
+        macd_and_signal.macd_signal,
     )
     _, _, *all_inds_cols = all_inds
 
-    return stream.interval_join(
+    return stream.join(
         all_inds,
-        stream.timestamp_ms,
-        all_inds.timestamp_ms,
-        pw.temporal.interval(0, 0),
-        stream.ticker == all_inds.ticker
+        pw.left.ticker == pw.right.ticker,
+        pw.left.timestamp_ms == pw.right.timestamp_ms,
+        #left_exactly_once=True,
+        #right_exactly_once=True
     ).select(
         *stream,
         *all_inds_cols,
@@ -142,6 +142,8 @@ def run_ml_inference(
     vwap,
     rsi,
     atr,
+    macd,
+    macd_signal
 ):
     """
     Simple multi-indicator trading strategy.

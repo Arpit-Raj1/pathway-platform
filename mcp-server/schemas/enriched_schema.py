@@ -14,4 +14,6 @@ class EnrichedSchema(pw.Schema):
     vwap: float
     rsi: float
     atr: float
+    macd: float
+    macd_signal: float
     ml_prediction: float

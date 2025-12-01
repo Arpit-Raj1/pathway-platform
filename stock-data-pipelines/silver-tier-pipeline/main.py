@@ -32,20 +32,10 @@ stock_stream = pw.io.kafka.read(
 )
 
 with_indicators = append_indicators(stock_stream)
+_, _, *with_signals_cols = with_indicators
 
 with_signal = with_indicators.with_columns(
-    ml_prediction=run_ml_inference(
-        pw.this.open,
-        pw.this.high,
-        pw.this.low,
-        pw.this.close,
-        pw.this.volume,
-
-        pw.this.sma,
-        pw.this.vwap,
-        pw.this.rsi,
-        pw.this.atr,
-    )
+    ml_prediction=run_ml_inference(*with_signals_cols)
 )
 
 pw.io.kafka.write(
