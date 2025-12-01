@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>WebSocket Chat Client</title>
+    <style>
+        body { font-family: Arial; margin: 20px; }
+        #messages {
+            border: 1px solid #ccc;
+            height: 300px;
+            padding: 10px;
+            overflow-y: scroll;
+            margin-bottom: 10px;
+        }
+    </style>
+</head>
+<body>
+
+<h2>WebSocket Chat Client</h2>
+
+<div>
+    <label>Token:</label>
+    <input id="token" value="test-token"><br><br>
+
+    <label>User ID:</label>
+    <input id="userid" value="user123"><br><br>
+
+    <label>First Query:</label>
+    <input id="firstQuery" value="Hello"><br><br>
+
+    <button id="connectBtn">Connect</button>
+</div>
+
+<hr>
+
+<div id="messages"></div>
+
+<input id="msgInput" placeholder="Type message..." style="width: 70%;">
+<button id="sendBtn">Send</button>
+
+<script>
+    let socket = null;
+
+    function appendMessage(role, text) {
+        const messages = document.getElementById("messages");
+        messages.innerHTML += `<p><strong>${role}:</strong> ${text}</p>`;
+        messages.scrollTop = messages.scrollHeight;
+    }
+
+    document.getElementById("connectBtn").onclick = () => {
+        socket = new WebSocket("ws://localhost:8000/ws");
+
+        socket.onopen = () => {
+            appendMessage("System", "Connected to server");
+
+            const handshake = {
+                token: document.getElementById("token").value,
+                userid: document.getElementById("userid").value,
+                query: document.getElementById("firstQuery").value
+            };
+
+            socket.send(JSON.stringify(handshake));
+        };
+
+        socket.onmessage = (event) => {
+            const data = JSON.parse(event.data);
+            appendMessage("AI", data.response);
+        };
+
+        socket.onclose = () => {
+            appendMessage("System", "Connection closed");
+        };
+
+        socket.onerror = (err) => {
+            appendMessage("System", "Error: " + err);
+        };
+    };
+
+    document.getElementById("sendBtn").onclick = () => {
+        const msg = document.getElementById("msgInput").value;
+        if (!socket || socket.readyState !== WebSocket.OPEN) {
+            alert("WebSocket is not connected.");
+            return;
+        }
+        appendMessage("You", msg);
+        socket.send(msg);
+        document.getElementById("msgInput").value = "";
+    };
+</script>
+</body>
+</html>

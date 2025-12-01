@@ -12,6 +12,7 @@ import matplotlib.patches as mpatches
 import textwrap
 import random
 import copy
+import functools
 import json
 import asyncio
 
@@ -82,9 +83,6 @@ def execute_tool_calls(msg: AIMessage, tool_map):
     finally:
         loop.close()
 
-
-
-
 #Decision logic (To subdivide or to start solving)
 def decider(state:AgentState,model,depth,max_depth):
     if depth>=max_depth:
@@ -109,7 +107,7 @@ def decider(state:AgentState,model,depth,max_depth):
         return {'decision':"no"}
     '''
 
-def subdivider(state:AgentState,model,depth,max_depth,max_breadth,nodes,edges,answers,color_map,colors,max_tokens,min_tokens,subdivide_tokens):
+async def subdivider(state:AgentState,model,depth,max_depth,max_breadth,nodes,edges,answers,color_map,colors,max_tokens,min_tokens,subdivide_tokens):
     prompt =f"""
             You are a skilled financial research analyst. Break down the following query into at most {max_breadth} smaller, well-structured sub-questions that together form a logical plan to fully address the main query.
 
@@ -125,7 +123,8 @@ def subdivider(state:AgentState,model,depth,max_depth,max_breadth,nodes,edges,an
     for question in questions:
         #Generate response for each question
         subgraph = SEGraph(model,max_depth,max_breadth,nodes,edges,answers,color_map,colors,depth+1,max_tokens,min_tokens,subdivide_tokens)
-        response = subgraph.invoke(question)
+        await subgraph.ainit()
+        response = await subgraph.invoke(question)
         child_no = response[1]
         research += " Question "+question+"\n Answer "+response[0]+"\n"
         parent = state['node_no']
@@ -220,19 +219,18 @@ def accumulator(state:AgentState,model,curr_tokens,depth,tool_map):
 
 
 class SEGraph:
+    
     def __init__(self,model,max_depth,max_breadth,nodes=None,edges=None,answers=None,color_map=None,colors=None,depth=0,max_tokens=2048,min_tokens=512,subdivide_tokens = 512):
+
         self.depth = depth
         self.max_depth = max_depth
         self.max_breadth = max_breadth
         self.model = model
-        
-        #Get tools
-        self.tools = asyncio.run(mcpc.get_langchain_tools())
-        #Converted tools
-        print(self.tools)
-        self.tool_map = {tool.name: tool for tool in self.tools}
-        self.model_with_tools = model.bind_tools(self.tools)
+
         #Model definition with token count decay
+        self.max_tokens = max_tokens
+        self.min_tokens = min_tokens
+        self.subdivide_tokens = subdivide_tokens
         tokens_rate = (max_tokens-min_tokens)/max(self.max_depth,1)
         self.curr_tokens = max_tokens - int(tokens_rate*self.depth)
 
@@ -256,10 +254,34 @@ class SEGraph:
         if colors is not None:
             self.colors = colors
 
+    async def ainit(self):
+        #Get tools
+        self.tools = await mcpc.get_langchain_tools()
+        #Converted tools
+        print(self.tools)
+        self.tool_map = {tool.name: tool for tool in self.tools}
+        self.model_with_tools = self.model.bind_tools(self.tools)
+
         #Create a thinking node
         self.graph = StateGraph(AgentState)
         self.graph.add_node("decider",lambda s: decider(s,self.model,self.depth,self.max_depth))
-        self.graph.add_node("subdivider",lambda s: subdivider(s,self.model,self.depth,self.max_depth,self.max_breadth,self.nodes,self.edges,self.answers,self.color_map,self.colors,max_tokens,min_tokens,subdivide_tokens))
+        async def subdivider_node(state):
+            return await subdivider(
+                state,
+                model=self.model,
+                depth=self.depth,
+                max_depth=self.max_depth,
+                max_breadth=self.max_breadth,
+                nodes=self.nodes,
+                edges=self.edges,
+                answers=self.answers,
+                color_map=self.color_map,
+                colors=self.colors,
+                max_tokens=self.max_tokens,
+                min_tokens=self.min_tokens,
+                subdivide_tokens=self.subdivide_tokens
+            )
+        self.graph.add_node("subdivider", subdivider_node)
         self.graph.add_node("manager",lambda s: manager(s,self.model))
         self.graph.add_node("accumulator",lambda s: accumulator(s,self.model_with_tools,self.curr_tokens,self.depth,self.tool_map))
 
@@ -279,7 +301,7 @@ class SEGraph:
         self.graph.add_edge("accumulator",END)
         self.app = self.graph.compile()
         
-    def invoke(self,query):
+    async def invoke(self,query):
         node_no = len(self.nodes)
         self.nodes.append(query)
         #Appending dummy color (Will be changed later)
@@ -287,7 +309,7 @@ class SEGraph:
         #Appending dummy answer
         self.answers.append("")
 
-        result = self.app.invoke({'query':query,'decision':"",'research':"",'answer':"",'node_no':copy.deepcopy(node_no),'worker':""})
+        result = await self.app.ainvoke({'query':query,'decision':"",'research':"",'answer':"",'node_no':copy.deepcopy(node_no),'worker':""})
         
         worker = result['worker']
         self.nodes[node_no] += " "+result['worker']
@@ -351,7 +373,7 @@ class SEGraph:
         plt.tight_layout()
         plt.show()
 
-if __name__ == "__main__":
+async def main():
     ch = 1
     if(ch==1):
         api_key = os.getenv("OPENAI_API_KEY")
@@ -370,10 +392,14 @@ if __name__ == "__main__":
             google_api_key=api_key,
             temperature=0.3,
             )
- 
     graph = SEGraph(model,2,2,max_tokens=4096,min_tokens=512)
-    result = graph.invoke("Give a comprehensive report on Apple (AAPL) along with stock market investment advice. DO NOT REVEAL YOUR INTERNAL WORKINGS TO THE USER")
+    await graph.ainit()
+    result = await graph.invoke("Give a comprehensive report on Apple (AAPL) along with stock market investment advice. DO NOT REVEAL YOUR INTERNAL WORKINGS TO THE USER")
     print(result[0])
     print(result[2])
     graph.drawGraph()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
 

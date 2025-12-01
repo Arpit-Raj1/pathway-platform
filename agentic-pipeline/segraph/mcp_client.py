@@ -26,5 +26,9 @@ async def get_langchain_tools():
             }
         })
 
-    langchain_tools = await mcp_client.get_tools()
-    return langchain_tools
+    try:
+        langchain_tools = await mcp_client.get_tools()
+        return langchain_tools
+    except Exception as e:
+        print(f"Failed to fetch tools: {e}")
+        return []

@@ -1,25 +1,31 @@
 #Searches the MongoDB and updates values based on the last time it was updated
 import os
-from ..segraph.segraph import SEGraph
-from datetime import datetime,date
-from langchain_openai import ChatOpenAI
-from langchain_google_genai import ChatGoogleGenerativeAI
 import pymongo
 import threading
 import time
+import asyncio
+from datetime import datetime,date
+from langchain_openai import ChatOpenAI
+from langchain_google_genai import ChatGoogleGenerativeAI
+from ..segraph.segraph import SEGraph
 
 UPDATE_TIME = 3.0
 lock = threading.Lock()
 
+#A synchronous wrapper 
+def background_update_wrapper(col, topic, processed, model, lock):
+    asyncio.run(background_update(col, topic, processed, model, lock))
+
 #Upgrading using a thread
-def background_update(col,topic,processed,model,lock):
+async def background_update(col,topic,processed,model,lock):
     with lock:
         processed[topic] = True
     try:
         print(f"Updating {topic}")
         query = f"Give the user a detailed analysis on {topic}. It should be well researched with useful data"
         graph = SEGraph(model,2,2)
-        response = graph.invoke(query)
+        await graph.ainit()
+        response = await graph.invoke(query)
 
         dbquery = {"title":topic}
         newvalue = {"$set":{"content":response[2],"last_update":datetime.now()}}
@@ -32,7 +38,7 @@ def background_update(col,topic,processed,model,lock):
         print(f"EXCEPTION OCCURED WHILE UPDATING {topic}")
         processed[topic]=False #No longer processing it
         
-if __name__ == '__main__':
+if __name__ == "__main__":
     #Map of things currently being processed 
     processed = dict()
 
@@ -42,7 +48,7 @@ if __name__ == '__main__':
     col = db["topics"]  
     
     print("Enter Model 1-> OpenAI, 2-> Gemini")
-    ch = int(input())
+    ch = 1
 
     if(ch==1):
         api_key = os.getenv("OPENAI_API_KEY")
@@ -62,8 +68,6 @@ if __name__ == '__main__':
             temperature=0.3,
             )
  
-    
-
     while True:
         #Go thru entire database
         threads = []
@@ -76,7 +80,7 @@ if __name__ == '__main__':
             if(hour_diff>UPDATE_TIME):#Once every 3 hours 
                 topic = entry['title']
                 if(topic not in processed or processed[topic]==False):                    
-                    t = threading.Thread(target=background_update,args=(col,topic,processed,model,lock))
+                    t = threading.Thread(target=background_update_wrapper,args=(col,topic,processed,model,lock))
                     threads.append(t)
         #Start each thread (For parallel processing)
         for t in threads:
