@@ -1,5 +1,5 @@
 # Multi-stage build for smaller final image and reproducible builds
-FROM python:3.11-slim AS base
+FROM pathwaycom/pathway:latest AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
@@ -8,9 +8,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 # System dependencies for building wheels used by pathway/confluent-kafka
+# libgl1 and libglib2.0-0 required for OpenCV/transformers
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc g++ \
     ca-certificates \
+    libgl1 \
+    libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Python dependencies first to leverage layer caching
