@@ -182,13 +182,19 @@ def append_indicators_part2(
         sum_close=pw.reducers.sum(pw.this.close),
         sum_close_sq=pw.reducers.sum(pw.this.close * pw.this.close),
         pct_change=pct_change(pw.this.close),
+        pct_mean=pw.reducers.avg(pct_change(pw.this.close)),
+        pct_sum=pw.reducers.sum(pct_change(pw.this.close)),
+        pct_sum_sq=pw.reducers.sum(pct_change(pw.this.close)*pct_change(pw.this.close)),
+        pct_count=pw.reducers.count(pw.this.close)
     ).select(
+
         pw.this.ticker,
         pw.this.timestamp_ms,
         pw.this.sma_20,
-        std_dev=((pw.this.sum_close_sq / pw.this.count) - (pw.this.sum_close / pw.this.count) ** 2) ** 0.5
+        std_dev=((pw.this.sum_close_sq / pw.this.count) - (pw.this.sum_close / pw.this.count) ** 2) ** 0.5,
+        pct_std_dev=((pw.this.pct_sum_sq / pw.this.pct_count) - (pw.this.pct_sum / pw.this.pct_count) ** 2) ** 0.5,
     ).with_columns(
-        zscore_ret20=((pw.this.pct_change - pw.this.sma_20) / (pw.this.std_dev + 1e-12))
+        zscore_ret20=((pw.this.pct_change - pw.this.pct_mean) / (pw.this.pct_std_dev + 1e-12))
     )
 
     window_14_config = pw.temporal.sliding(
