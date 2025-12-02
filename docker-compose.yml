@@ -194,14 +194,24 @@ services:
     KAFKA_BROKER: kafka:9092
     NVIDIA_VISIBLE_DEVICES: all
     NVIDIA_DRIVER_CAPABILITIES: compute,utility
-   deploy:
-     resources:
-       reservations:
-         devices:
-           - driver: nvidia
-             count: 1          
-             capabilities: [gpu]
-
+  #  deploy:
+  #    resources:
+  #      reservations:
+  #        devices:
+  #          - driver: nvidia
+  #            count: 1          
+  #            capabilities: [gpu]
+  
+  stock-api:
+   build: /stock-data-pipelines/backtesting-python
+   networks:
+    - kafka-network
+   ports:
+    - "5000:5000"
+   environment:
+    - FLASK_ENV=development
+    - FLASK_DEBUG=1
+  restart: unless-stopped
 
   news-silver-pipeline:
     build:
