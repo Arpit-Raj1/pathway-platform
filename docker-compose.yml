@@ -51,6 +51,10 @@ services:
     container_name: kafka
     networks:
       - kafka-network
+    volumes:
+    - ./docker/kafka-entrypoint.sh:/docker/kafka-entrypoint.sh:ro
+    #entrypoint: ["/usr/bin/kafka-topics","--bootstrap-server", "kafka:9092", "--delete", "--topic", "*"] # delete old topics data
+    entrypoint: ["/bin/bash", "/docker/kafka-entrypoint.sh"]
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: 'broker,controller'
@@ -103,17 +107,17 @@ services:
   #     KAFKA_BROKER: kafka:9092
   #     FINNHUB_API_KEY: ${FINNHUB_API_KEY}
   
-  kite-stream-service:
-    build: ./stock-data-pipelines/kite-stream-service/
-    networks:
-      - kafka-network
-    depends_on:
-      kafka:
-        condition: service_healthy
-    environment:
-      KAFKA_BROKER: kafka:9092
-      KITE_API_KEY: ${KITE_API_KEY}
-      KITE_ACCESS_TOKEN: ${KITE_ACCESS_TOKEN}
+  # kite-stream-service:
+  #   build: ./stock-data-pipelines/kite-stream-service/
+  #   networks:
+  #     - kafka-network
+  #   depends_on:
+  #     kafka:
+  #       condition: service_healthy
+  #   environment:
+  #     KAFKA_BROKER: kafka:9092
+  #     KITE_API_KEY: ${KITE_API_KEY}
+  #     KITE_ACCESS_TOKEN: ${KITE_ACCESS_TOKEN}
 
   mcp-server:
     build: ./mcp-server/
@@ -371,11 +375,11 @@ services:
     ports:
       - "5433:5432"
 
-  stock-repository-job:
-    build: ./stock-repository-job
-    environment:
-      KITE_API_KEY: ${KITE_API_KEY}
-      KITE_ACCESS_TOKEN: ${KITE_ACCESS_TOKEN}
-      HIST_MONGODB_URI: ${HIST_MONGODB_URI}
-    networks:
-      - backend 
+  # stock-repository-job:
+  #   build: ./stock-repository-job
+  #   environment:
+  #     KITE_API_KEY: ${KITE_API_KEY}
+  #     KITE_ACCESS_TOKEN: ${KITE_ACCESS_TOKEN}
+  #     HIST_MONGODB_URI: ${HIST_MONGODB_URI}
+  #   networks:
+  #     - backend 
