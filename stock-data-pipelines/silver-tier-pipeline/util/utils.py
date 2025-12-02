@@ -3,24 +3,25 @@ import pathway as pw
 def safe_div(a, b):
     return pw.if_else(b == 0, 0, a / b)
 
-
 class PCTAccumulator(pw.BaseCustomAccumulator):
-    def __init__(self, prev, crr):
+    def __init__(self, prev, val):
         self.prev = prev
-        self.crr = crr
+        self.val = val
 
     @classmethod
     def from_row(cls, row):
         [val] = row
-        return cls(val)
+        return cls(val, val)
 
     def update(self, other):
-        self.prev = self.crr
-        self.crr = self.other
+        self.prev = self.val
+        self.val = self.other
+    
+    def retract(self, other):
+        pass
     
     def compute_result(self) -> float:
-        return (self.crr - self.prev) / self.prev
-
+        return (self.val - self.prev) / self.prev
 
 class RSIAccumulator(pw.BaseCustomAccumulator):
     def __init__(self, prev, val, avg_gain, avg_loss, gain_count, loss_count):
@@ -112,13 +113,12 @@ class EMAAccumulator(pw.BaseCustomAccumulator):
         self.ema = (1 - self.mult) * self.ema + self.mult * other.val
 
     def retract(self, other):
-        #self.ema -= ((1 - self.mult) ** self.n) * other.val
         pass
 
     def compute_result(self) -> float:
         return self.ema
 
+pct_change = pw.reducers.udf_reducer(PCTAccumulator)
 rsi = pw.reducers.udf_reducer(RSIAccumulator)
 atr = pw.reducers.udf_reducer(ATRAccumulator)
 ema = pw.reducers.udf_reducer(EMAAccumulator)
-pct_change = pw.reducers.udf_reducer(PCTAccumulator)
