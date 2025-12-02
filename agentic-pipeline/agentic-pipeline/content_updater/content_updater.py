@@ -46,10 +46,7 @@ if __name__ == "__main__":
     client = pymongo.MongoClient("mongodb+srv://velorafinhelp_db_user:GdZmXc6puFfhCUzT@velora.bfeozvt.mongodb.net/marketAnalyst")
     db = client["marketAnalyst"]
     col = db["topics"]  
-    
-    print("Enter Model 1-> OpenAI, 2-> Gemini")
     ch = 1
-
     if(ch==1):
         api_key = os.getenv("OPENAI_API_KEY")
         if not api_key:
@@ -86,6 +83,6 @@ if __name__ == "__main__":
         for t in threads:
             t.start()
         #NO join because we dont wait for threads to end
-        time.sleep(1)
+        time.sleep(60)
 
 
