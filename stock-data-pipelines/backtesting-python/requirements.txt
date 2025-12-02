@@ -1,0 +1,9 @@
+flask==3.0.0
+torch
+pandas
+numpy
+plotly
+joblib
+tqdm
+gunicorn
+werkzeug
