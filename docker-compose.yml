@@ -6,7 +6,8 @@ networks:
   gdelt-network:
     driver: bridge
   gdelt-shared-network:
-    external: true
+    driver: bridge
+    # external: true
 
 x-common-service: &common-service
   build: firecrawl-webscraper/apps/api
