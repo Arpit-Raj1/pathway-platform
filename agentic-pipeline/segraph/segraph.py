@@ -321,15 +321,20 @@ class SEGraph:
         self.answers[node_no] = result['answer']
 
         #Structured query and answers
-        output = {
-            self.nodes[i]: {
-            "answer": self.answers[i],
-            "node_no": i
-            #Additional metadata goes here
+        structure = {
+            "title": self.nodes[0],
+            "content": self.answers[0],
+            "subquestions": [
+            {
+                "question": self.nodes[i],
+                "answer": self.answers[i]
             }
-            for i in range(len(self.nodes))
+            for i in range(1, len(self.nodes))
+            ]
             }
-        json_output = json.dumps(output,indent=2, ensure_ascii=False)
+
+        json_output = json.dumps(structure, indent=2, ensure_ascii=False)
+
         logger.info(result['answer'])
         return (result['answer'],result['node_no'],json_output)
     
