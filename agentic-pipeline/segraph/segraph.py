@@ -394,7 +394,7 @@ async def main():
             )
     graph = SEGraph(model,2,2,max_tokens=4096,min_tokens=512)
     await graph.ainit()
-    result = await graph.invoke("Give a comprehensive report on Apple (AAPL) along with stock market investment advice. DO NOT REVEAL YOUR INTERNAL WORKINGS TO THE USER")
+    result = await graph.invoke("Give a comprehensive report on Reliance (ticker: RELIANCE) along with stock market investment advice. DO NOT REVEAL YOUR INTERNAL WORKINGS TO THE USER")
     print(result[0])
     print(result[2])
     graph.drawGraph()
