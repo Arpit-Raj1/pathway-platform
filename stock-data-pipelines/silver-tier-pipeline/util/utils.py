@@ -1,126 +1,109 @@
 import pathway as pw
 
-def safe_div(a, b):
-    return pw.if_else(b == 0, 0, a / b)
+def pct_change(stream, col_name, hop_ms):
+    buf = stream.buffer(pw.this.timestamp_ms, hop_ms)
 
-class PCTAccumulator(pw.BaseCustomAccumulator):
-    def __init__(self, prev, val):
-        self.prev = prev
-        self.val = val
+    l_col = getattr(buf, col_name)
+    r_col = getattr(stream, col_name)
 
-    @classmethod
-    def from_row(cls, row):
-        [val] = row
-        return cls(val, val)
+    return buf.interval_join(
+        stream,
+        pw.left.timestamp_ms,
+        pw.right.timestamp_ms,
+        pw.temporal.interval(hop_ms / 2, hop_ms + hop_ms / 2), # some leeway for inexact hop timings
+        pw.left.ticker == pw.right.ticker,
+        behavior=pw.temporal.common_behavior(cutoff=0),
+    ).select(
+        pw.right.ticker,
+        pw.right.timestamp_ms,
 
-    def update(self, other):
-        self.prev = self.val
-        self.val = other.val
+        pct_change=((r_col - l_col) / l_col),
+    )
+
+def rsi(stream, col_name, hop_ms, duration_ms):
+    buf = stream.buffer(pw.this.timestamp_ms, hop_ms)
+
+    l_col = getattr(buf, col_name)
+    r_col = getattr(stream, col_name)
+
+    diff = buf.interval_join(
+        stream,
+        pw.left.timestamp_ms,
+        pw.right.timestamp_ms,
+        pw.temporal.interval(hop_ms / 2, hop_ms + hop_ms / 2),
+        pw.left.ticker == pw.right.ticker,
+        behavior=pw.temporal.common_behavior(cutoff=0),
+    ).select(
+        pw.right.ticker,
+        pw.right.timestamp_ms,
+
+        diff_=(r_col - l_col),
+    )
+
+    return diff.windowby(
+        pw.this.timestamp_ms,
+        window=pw.temporal.sliding(
+            hop=hop_ms,
+            duration=duration_ms,
+        ),
+        instance=pw.this.ticker,
+        behavior=pw.temporal.exactly_once_behavior(),
+    ).reduce(
+        ticker=pw.this._pw_instance,
+        timestamp_ms=pw.this._pw_window_end,
+
+        avg_gain=pw.reducers.avg(pw.if_else(
+            pw.this.diff_ < 0,
+            0,
+            pw.this.diff_,
+        )),
+        avg_loss=pw.reducers.avg(pw.if_else(
+            pw.this.diff_ > 0,
+            0,
+            -pw.this.diff_,
+        ))
+    ).select(
+        pw.this.ticker,
+        pw.this.timestamp_ms,
+
+        rsi=pw.if_else(
+            pw.this.avg_loss == 0,
+            100,
+            100 - 100 / (1 + pw.this.avg_gain / pw.this.avg_loss),
+        )
+    )
+
+def ema(stream, col_name, hop_ms, n):
+    mult = 2 / (n + 1)
+
+    bufs = []
+
+    accum_1_minus_mult = 1
+    for i in range(n):
+        bufs.append(stream.buffer(pw.this.timestamp_ms, i * hop_ms))
+        col = getattr(bufs[-1], col_name)
+        bufs[-1] = bufs[-1].select(
+            pw.this.ticker,
+            pw.this.timestamp_ms,
+
+            ema=((1 if i == n - 1 else mult) * accum_1_minus_mult * col),
+        )
+        accum_1_minus_mult *= (1 - mult)
+
+    for i in range(1, n):
+        bufs[0] = bufs[i].interval_join(
+            bufs[0],
+            pw.left.timestamp_ms,
+            pw.right.timestamp_ms,
+            pw.temporal.interval(i * hop_ms - hop_ms / 2, i * hop_ms + hop_ms / 2),
+            pw.left.ticker == pw.right.ticker,
+            behavior=pw.temporal.common_behavior(cutoff=0),
+        ).select(
+            pw.right.ticker,
+            pw.right.timestamp_ms,
     
-    def retract(self, other):
-        pass
-    
-    def compute_result(self) -> float:
-        return (self.val - self.prev) / self.prev
-
-class RSIAccumulator(pw.BaseCustomAccumulator):
-    def __init__(self, prev, val, avg_gain, avg_loss, gain_count, loss_count):
-        self.prev = prev
-        self.val = val
-        self.avg_gain = avg_gain
-        self.avg_loss = avg_loss
-        self.gain_count = gain_count
-        self.loss_count = loss_count
-
-    @classmethod
-    def from_row(cls, row):
-        [val] = row
-        return cls(val, val, 0, 0, 0, 0)
-
-    def update(self, other):
-        if other.val > self.val:
-            # print("HENNLOOOOOOOOOOOOOOOOOO: 1111111111")
-            self.avg_gain = (self.gain_count * self.avg_gain + other.val - self.val) / (self.gain_count + 1)
-            self.gain_count += 1
-        elif other.val < self.val:
-            # print("HENNLOOOOOOOOOOOOOOOOOO: 22222222222")
-            self.avg_loss = (self.loss_count * self.avg_loss + self.val - other.val) / (self.loss_count + 1)
-            self.loss_count += 1
-
-        self.prev = self.val
-        self.val = other.val
-
-    def retract(self, other):
-        if other.val > other.prev:
-            self.avg_gain = (self.gain_count * self.avg_gain - (other.val - other.prev)) / (self.gain_count - 1)
-            self.gain_count -= 1
-        elif other.val < other.prev:
-            self.avg_loss = (self.loss_count * self.avg_loss - (other.prev - other.val)) / (self.loss_count - 1)
-            self.loss_count -= 1
-
-    def compute_result(self) -> float:
-        if self.avg_loss == 0:
-            return 100
-
-        return 100 - 100 / (1 + self.avg_gain / self.avg_loss)
-
-class ATRAccumulator(pw.BaseCustomAccumulator):
-    def __init__(self, high, low, close, tr, atr, count):
-        self.high = high
-        self.low = low
-        self.close = close
-        self.tr = tr
-        self.atr = atr
-        self.count = count
-
-    @classmethod
-    def from_row(cls, row):
-        [[high, low, close]] = row
-        return cls(high, low, close, 0, 0, 0)
-
-    def update(self, other):
-        self.tr = max(
-            other.high - other.low,
-            abs(other.high - self.close),
-            abs(other.low - self.close),
+            ema=(pw.left.ema + pw.right.ema),
         )
 
-        self.atr = (self.count * self.atr + self.tr) / (self.count + 1)
-        self.count += 1
+    return bufs[0]
 
-        self.high = other.high
-        self.low = other.low
-        self.close = other.close
-
-    def retract(self, other):
-        self.atr = (self.count * self.atr - other.tr) / (self.count - 1)
-        self.count -= 1
-
-    def compute_result(self) -> float:
-        return self.atr
-
-class EMAAccumulator(pw.BaseCustomAccumulator):
-    def __init__(self, n, mult, val, ema):
-        self.n = n
-        self.mult = mult
-        self.val = val
-        self.ema = ema
-
-    @classmethod
-    def from_row(cls, row):
-        [[n, val]] = row
-        return cls(n, 2 / (n + 1), val, val)
-
-    def update(self, other):
-        self.ema = (1 - self.mult) * self.ema + self.mult * other.val
-
-    def retract(self, other):
-        pass
-
-    def compute_result(self) -> float:
-        return self.ema
-
-pct_change = pw.reducers.udf_reducer(PCTAccumulator)
-rsi = pw.reducers.udf_reducer(RSIAccumulator)
-atr = pw.reducers.udf_reducer(ATRAccumulator)
-ema = pw.reducers.udf_reducer(EMAAccumulator)
