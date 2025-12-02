@@ -70,20 +70,7 @@ def append_indicators(
     )
 
 
-    pct_change_ = stream.windowby(
-        pw.this.timestamp_ms,
-        window=pw.temporal.sliding(
-            hop=hop_ms,
-            duration=(2 * hop_ms),
-        ),
-        instance=pw.this.ticker,
-        behavior=pw.temporal.exactly_once_behavior(),
-    ).reduce(
-        ticker=pw.this._pw_instance,
-        timestamp_ms=pw.this._pw_window_end,
-
-        pct_change=pct_change(pw.this.close),
-    )
+    pct_change_ = pct_change(stream, "close", hop_ms)
 
     zscore_ret_20 = pct_change_.windowby(
         pw.this.timestamp_ms,
@@ -148,20 +135,7 @@ def append_indicators(
     )
 
 
-    rsi_14 = stream.windowby(
-        pw.this.timestamp_ms,
-        window=pw.temporal.sliding(
-            hop=hop_ms,
-            duration=(14 * duration_ms)
-        ),
-        instance=pw.this.ticker,
-        behavior=pw.temporal.exactly_once_behavior(),
-    ).reduce(
-        ticker=pw.this._pw_instance,
-        timestamp_ms=pw.this._pw_window_end,
-
-        rsi_14=rsi(pw.this.close),
-    )
+    rsi_14 = rsi(stream, "close", hop_ms, duration_ms)
 
     stream = stream.join(
         rsi_14,
@@ -171,51 +145,49 @@ def append_indicators(
         right_exactly_once=True,
     ).select(
         *stream,
-        pw.right.rsi_14,
+        pw.right.rsi,
     )
 
 
-    macd = stream.windowby(
-        pw.this.timestamp_ms,
-        window=pw.temporal.sliding(
-            hop=hop_ms,
-            duration=(2 * hop_ms)
-        ),
-        instance=pw.this.ticker,
-        behavior=pw.temporal.exactly_once_behavior(),
-    ).reduce(
-        ticker=pw.this._pw_instance,
-        timestamp_ms=pw.this._pw_window_end,
+    ema_12 = ema(stream, "close", hop_ms, 12)
+    ema_26 = ema(stream, "close", hop_ms, 26)
 
-        macd=(ema(pw.make_tuple(12, pw.this.close)) - ema(pw.make_tuple(26, pw.this.close))),
+    macd = ema_12.join(
+        ema_26,
+        pw.left.ticker == pw.right.ticker,
+        pw.left.timestamp_ms == pw.right.timestamp_ms,
+        left_exactly_once=True,
+        right_exactly_once=True,
+    ).select(
+        pw.left.ticker,
+        pw.left.timestamp_ms,
+
+        macd=(pw.left.ema - pw.right.ema),
     )
-
-    macd_and_signal = macd.windowby(
-        pw.this.timestamp_ms,
-        window=pw.temporal.sliding(
-            hop=hop_ms,
-            duration=(9 * duration_ms)
-        ),
-        instance=pw.this.ticker,
-        behavior=pw.temporal.exactly_once_behavior(),
-    ).reduce(
-        ticker=pw.this._pw_instance,
-        timestamp_ms=pw.this._pw_window_end,
-
-        macd=pw.reducers.argmax(pw.this.timestamp_ms, pw.this.macd),
-        macd_signal=ema(pw.make_tuple(9, pw.this.macd)),
-    )
-    _, _, *macd_and_signal_cols = macd_and_signal
 
     stream = stream.join(
-        macd_and_signal,
+        macd,
         pw.left.ticker == pw.right.ticker,
         pw.left.timestamp_ms == pw.right.timestamp_ms,
         left_exactly_once=True,
         right_exactly_once=True,
     ).select(
         *stream,
-        *macd_and_signal_cols,
+        pw.right.macd,
+    )
+
+
+    macd_signal = ema(macd, "macd", hop_ms, 9)
+
+    stream = stream.join(
+        macd_signal,
+        pw.left.ticker == pw.right.ticker,
+        pw.left.timestamp_ms == pw.right.timestamp_ms,
+        left_exactly_once=True,
+        right_exactly_once=True,
+    ).select(
+        *stream,
+        macd_signal=pw.right.ema,
     )
 
     return stream
