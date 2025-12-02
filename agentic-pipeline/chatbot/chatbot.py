@@ -67,9 +67,9 @@ async def websocket_endpoint(websocket:WebSocket):
         traceback.print_exc()
 
     #Update user preferences here
-    new_user_preferences = generate_preferences(chat_history,user_preferences)
+    #new_user_preferences = generate_preferences(chat_history,user_preferences)
     #Write new user_preferences to database
-    print(new_user_preferences)    
+    #print(new_user_preferences)    
 
     
 
