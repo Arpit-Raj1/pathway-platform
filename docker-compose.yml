@@ -3,6 +3,10 @@ networks:
     driver: bridge
   backend:
     driver: bridge
+  gdelt-network:
+    driver: bridge
+  gdelt-shared-network:
+    external: true
 
 x-common-service: &common-service
   build: firecrawl-webscraper/apps/api
@@ -229,11 +233,20 @@ services:
       ENRICHED_GDELT_TOPIC: enriched_gdelt_events
       ENRICHED_FILE: /data/enriched_events.jsonl
       AGGREGATES_FILE: /data/country_aggregates.jsonl
+      FIRECRAWL_URL: http://firecrawl-api:3002
+      SCRAPE_TIMEOUT: 60
+      SCRAPE_CACHE_DIR: /data/cache
+      SKIP_SCRAPING: 'false'
+      SCRAPE_WORKERS: '10'
+      FROM_BRONZE_FILE: /data/FROM_BRONZE.jsonl
+      TO_GOLD_FILE: /data/TO_GOLD.jsonl
     command: python silver_pipeline.py
     volumes:
       - ./data:/data
     networks:
       - kafka-network
+      - backend
+      - gdelt-shared-network
     restart: unless-stopped
 
   # Pathway Vector Store for News Pipeline (replaces Qdrant)
@@ -318,9 +331,11 @@ services:
   
   firecrawl-api:
     <<: *common-service
+    container_name: firecrawl-api
     networks:
       - backend
       - kafka-network
+      - gdelt-shared-network
     environment:
       <<: *common-env
       HOST: "0.0.0.0"
