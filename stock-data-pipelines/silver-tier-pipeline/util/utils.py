@@ -39,11 +39,11 @@ class RSIAccumulator(pw.BaseCustomAccumulator):
 
     def update(self, other):
         if other.val > self.val:
-            print("HENNLOOOOOOOOOOOOOOOOOO: 1111111111")
+            # print("HENNLOOOOOOOOOOOOOOOOOO: 1111111111")
             self.avg_gain = (self.gain_count * self.avg_gain + other.val - self.val) / (self.gain_count + 1)
             self.gain_count += 1
         elif other.val < self.val:
-            print("HENNLOOOOOOOOOOOOOOOOOO: 22222222222")
+            # print("HENNLOOOOOOOOOOOOOOOOOO: 22222222222")
             self.avg_loss = (self.loss_count * self.avg_loss + self.val - other.val) / (self.loss_count + 1)
             self.loss_count += 1
 
