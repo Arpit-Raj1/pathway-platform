@@ -131,6 +131,8 @@ services:
     networks:
       - kafka-network
       - mcp-network
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       kafka:
         condition: service_healthy
@@ -320,6 +322,7 @@ services:
     container_name: gdelt-gold-pipeline
     ports:
       - "8765:8765"
+      - "8000:8000"
     depends_on:
       kafka:
         condition: service_healthy

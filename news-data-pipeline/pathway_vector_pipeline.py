@@ -13,6 +13,7 @@ import logging
 import yaml
 import json
 from datetime import datetime
+from http.server import HTTPServer, BaseHTTPRequestHandler
 from schemas.gdelt_event_schema import EnrichedEventSchema
 from pathway.xpacks.llm.vector_store import VectorStoreServer
 from pathway.xpacks.llm import embedders
@@ -24,7 +25,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# Load configuration
+# Load configuration first (needed for health handler)
 with open('config.yaml', 'r') as file:
     config = yaml.safe_load(file)
 
@@ -48,11 +49,55 @@ CACHE_DIR = os.environ.get('CACHE_DIR', config.get('pathway', {}).get('cache_dir
 # Company tagger settings
 COMPANIES_FILE = os.environ.get('COMPANIES_FILE', 'companies_data.json')
 
+# Micro-batch settings - should match silver pipeline for consistent streaming
+BATCH_FLUSH_INTERVAL_MS = int(os.environ.get('BATCH_FLUSH_INTERVAL_MS', '5000'))  # 5 seconds default
+
+# # Health check server settings
+# HEALTH_PORT = int(os.environ.get('HEALTH_PORT', 8000))
+
+
+# class HealthHandler(BaseHTTPRequestHandler):
+#     """Simple HTTP handler for health checks."""
+    
+#     def log_message(self, format, *args):
+#         # Suppress default logging
+#         pass
+    
+#     def do_GET(self):
+#         if self.path in ('/', '/health'):
+#             response = json.dumps({
+#                 "status": "healthy",
+#                 "service": "pathway-vector-pipeline",
+#                 "timestamp": datetime.utcnow().isoformat(),
+#                 "vector_store_port": VECTOR_STORE_PORT,
+#                 "kafka_topic": ENRICHED_TOPIC
+#             })
+#             self.send_response(200)
+#             self.send_header('Content-Type', 'application/json')
+#             self.end_headers()
+#             self.wfile.write(response.encode())
+#         else:
+#             self.send_response(404)
+#             self.end_headers()
+
+
+# def run_health_server():
+#     """Run health check HTTP server in background thread."""
+#     server = HTTPServer(('0.0.0.0', HEALTH_PORT), HealthHandler)
+#     logger.info(f"Health check server running on port {HEALTH_PORT}")
+#     server.serve_forever()
+
+
+# # Start health server in background thread
+# health_thread = threading.Thread(target=run_health_server, daemon=True)
+# health_thread.start()
+
 logger.info(f"Gold Pipeline (Pathway Vector Store) starting...")
 logger.info(f"Reading from topic: {ENRICHED_TOPIC}")
 logger.info(f"Vector Store endpoint: {VECTOR_STORE_HOST}:{VECTOR_STORE_PORT}")
 logger.info(f"Embedding model: {EMBEDDING_MODEL}")
 logger.info(f"Companies file: {COMPANIES_FILE}")
+logger.info(f"Batch flush interval: {BATCH_FLUSH_INTERVAL_MS}ms")
 
 # Initialize company tagger
 logger.info(f"Loading company tagger from: {COMPANIES_FILE}")
@@ -221,13 +266,14 @@ def document_parser(content: bytes) -> list[tuple[str, dict]]:
         return []
 
 
-# Read enriched events from Kafka
+# Read enriched events from Kafka with micro-batch interval
+# This ensures vector store processes batches at the same rate silver produces them
 enriched_events = pw.io.kafka.read(
     rdkafka_settings,
     topic=ENRICHED_TOPIC,
     format="json",
     schema=EnrichedEventSchema,
-    autocommit_duration_ms=config['pipeline']['autocommit_duration_ms'],
+    autocommit_duration_ms=BATCH_FLUSH_INTERVAL_MS,  # Match silver pipeline batch interval
 )
 
 logger.info("Successfully connected to Kafka for reading enriched events")

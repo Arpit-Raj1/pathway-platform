@@ -101,6 +101,8 @@ services:
             SCRAPE_CACHE_DIR: /data/cache
             SKIP_SCRAPING: 'false'
             SCRAPE_WORKERS: '10'
+            BATCH_FLUSH_INTERVAL_MS: '5000'
+            SCRAPE_BATCH_SIZE: '10'
             FROM_BRONZE_FILE: /data/FROM_BRONZE.jsonl
             TO_GOLD_FILE: /data/TO_GOLD.jsonl
         command: python silver_pipeline.py
@@ -136,6 +138,7 @@ services:
             VECTOR_STORE_PORT: 8765
             EMBEDDING_MODEL: all-MiniLM-L6-v2
             CACHE_DIR: /data/cache
+            BATCH_FLUSH_INTERVAL_MS: '5000'
         command: python pathway_vector_pipeline.py
         volumes:
             - ./data:/data
