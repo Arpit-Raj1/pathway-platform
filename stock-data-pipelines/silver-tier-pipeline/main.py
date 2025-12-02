@@ -3,7 +3,8 @@ import yaml
 import pathway as pw
 import logging
 from schemas.stock_schema import StockSchema
-from udfs.ml_inference import append_indicators, run_ml_inference
+# from udfs.ml_inference import append_indicators, run_ml_inference
+from udfs.new_ml_inference import append_indicators 
 from udfs.redis_pub import publish
 from udfs.db_pub import write_tick
 
@@ -34,12 +35,12 @@ stock_stream = pw.io.kafka.read(
 with_indicators = append_indicators(stock_stream)
 _, _, *with_signals_cols = with_indicators
 
-with_signal = with_indicators.with_columns(
-    ml_prediction=run_ml_inference(*with_signals_cols)
-)
+# with_signal = with_indicators.with_columns(
+#     ml_prediction=(*with_signals_cols)
+# )
 
 pw.io.kafka.write(
-    with_signal,
+    with_indicators,
     rdkafka_settings,
     topic_name=config["kafka"]["signals_stock_topic"],
     format="json"
