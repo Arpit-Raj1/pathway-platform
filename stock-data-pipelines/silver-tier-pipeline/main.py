@@ -3,8 +3,8 @@ import yaml
 import pathway as pw
 import logging
 from schemas.stock_schema import StockSchema
-# from udfs.ml_inference import append_indicators, run_ml_inference
-from udfs.new_ml_inference import append_indicators 
+from udfs.ml_inference import append_indicators, run_ml_inference
+# from udfs.new_ml_inference import append_indicators 
 from udfs.redis_pub import publish
 from udfs.db_pub import write_tick
 

@@ -121,3 +121,4 @@ class EMAAccumulator(pw.BaseCustomAccumulator):
 rsi = pw.reducers.udf_reducer(RSIAccumulator)
 atr = pw.reducers.udf_reducer(ATRAccumulator)
 ema = pw.reducers.udf_reducer(EMAAccumulator)
+pct_change = pw.reducers.udf_reducer(PCTAccumulator)

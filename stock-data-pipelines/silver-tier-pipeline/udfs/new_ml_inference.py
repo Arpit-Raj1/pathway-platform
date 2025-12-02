@@ -1,7 +1,7 @@
 import pathway as pw
 import logging
 import datetime
-from util.new_utils import safe_div, rsi, atr, ema, pct_change
+from util.utils import safe_div, rsi, atr, ema, pct_change
 
 logging.basicConfig(
     level=logging.INFO,
@@ -64,9 +64,9 @@ def append_indicators(
         sq_sum_pct_change=pw.reducers.sum(pct_change(pw.this.close) * pct_change(pw.this.close)),
         pct_count=pw.reducers.count(pw.this.close)
     ).with_columns(
-        pw.this.ticker,
-        pw.this.timestamp_ms,
-        pw.this.sma_20,
+        # pw.this.ticker,
+        # pw.this.timestamp_ms,
+        # pw.this.sma_20,
         std_dev=((pw.this.sq_sum_close / pw.this.count) - (pw.this.sum_close / pw.this.count) ** 2) ** 0.5,
         pct_std_dev=((pw.this.sq_sum_pct_change / pw.this.pct_count) - (pw.this.sum_mean_pct / pw.this.pct_count) ** 2) ** 0.5,
     ).with_columns(
@@ -149,6 +149,8 @@ def append_indicators(
     ).select(
         pw.left.ticker,
         pw.left.timestamp_ms,
+        pw.left.pct_change,
+        pw.left.zscore_ret20,
         pw.left.sma_20,
         pw.left.std_dev,
         pw.right.sma_60
@@ -171,12 +173,14 @@ def append_indicators(
     ).select(
         pw.left.ticker,
         pw.left.timestamp_ms,
+        pw.left.pct_change,
+        pw.left.zscore_ret20,
         pw.left.sma_20,
         pw.left.std_dev,
         pw.left.sma_60,
-        pw.right.rsi_14,
         pw.left.macd,
-        pw.left.macd_signal
+        pw.left.macd_signal,
+        pw.right.rsi_14
     )
     _, _, *merged_indicators_cols = merged_indicators
 
@@ -194,11 +198,6 @@ def append_indicators(
         bb_width=safe_div(
             (merged_indicators.sma_20 + (2 * merged_indicators.std_dev)) - (merged_indicators.sma_20 - (2 * merged_indicators.std_dev)),
             merged_indicators.sma_20
-        ),
-
-        z_score_ret20=safe_div(
-            pw.left.close - merged_indicators.sma_20, 
-            merged_indicators.std_dev
         )
     )
 
