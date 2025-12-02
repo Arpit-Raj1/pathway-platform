@@ -1,0 +1,5 @@
+confluent-kafka==2.3.0
+joblib
+scikit-learn
+pandas
+numpy
