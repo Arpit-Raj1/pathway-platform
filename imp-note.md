@@ -2,6 +2,9 @@ use
 ```bash 
 docker network create gdelt-shared-network
 ```
+if ``` gdelt-shared-network:
+    # driver: bridge
+    external: true```
 
 if you receive any error of the type 
 ```
