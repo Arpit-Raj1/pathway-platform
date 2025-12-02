@@ -131,6 +131,8 @@ services:
     networks:
       - kafka-network
       - mcp-network
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       kafka:
         condition: service_healthy
@@ -177,20 +179,20 @@ services:
    environment:
      KAFKA_BROKER: kafka:9092
 
-  stock-silver-tier-pipeline:
-   build: ./stock-data-pipelines/silver-tier-pipeline/
-   networks:
-     - kafka-network
-   depends_on:
-     kafka:
-       condition: service_healthy
-     redis:
-       condition: service_healthy
-   environment:
-     KAFKA_BROKER: kafka:9092
-     REDIS_HOST: redis
-     REDIS_HOST_PORT: 6379
-     MONGODB_URI: ${HIST_MONGODB_URI}
+  # stock-silver-tier-pipeline:
+  #  build: ./stock-data-pipelines/silver-tier-pipeline/
+  #  networks:
+  #    - kafka-network
+  #  depends_on:
+  #    kafka:
+  #      condition: service_healthy
+  #    redis:
+  #      condition: service_healthy
+  #  environment:
+  #    KAFKA_BROKER: kafka:9092
+  #    REDIS_HOST: redis
+  #    REDIS_HOST_PORT: 6379
+  #    MONGODB_URI: ${HIST_MONGODB_URI}
 
   stock-gold-tier-pipeline:
    build: ./stock-data-pipelines/gold-tier-pipeline/
@@ -212,16 +214,16 @@ services:
   #            count: 1          
   #            capabilities: [gpu]
   
-  stock-api:
-   build: ./stock-data-pipelines/backtesting-python
-   networks:
-    - kafka-network
-   ports:
-    - "5001:5001"
-   environment:
-    - FLASK_ENV=development
-    - FLASK_DEBUG=1
-   restart: unless-stopped
+  # stock-api:
+  #  build: ./stock-data-pipelines/backtesting-python
+  #  networks:
+  #   - kafka-network
+  #  ports:
+  #   - "5001:5001"
+  #  environment:
+  #   - FLASK_ENV=development
+  #   - FLASK_DEBUG=1
+  #  restart: unless-stopped
 
 
   gdelt-fetcher:
@@ -320,6 +322,7 @@ services:
     container_name: gdelt-gold-pipeline
     ports:
       - "8765:8765"
+      # - "8000:8000"
     depends_on:
       kafka:
         condition: service_healthy
@@ -329,7 +332,9 @@ services:
       VECTOR_STORE_HOST: 0.0.0.0
       VECTOR_STORE_PORT: 8765
       EMBEDDING_MODEL: all-MiniLM-L6-v2
-      CACHE_DIR: /data/cache
+      # IMPORTANT: Use separate directory for vector store persistence
+      # Do NOT use /data/cache as that contains scrape cache files
+      VECTOR_STORE_CACHE_DIR: /data/vector_cache
     command: python pathway_vector_pipeline.py
     volumes:
       - ./data:/data
@@ -405,95 +410,103 @@ services:
     ports:
       - "5433:5432"
   
-  # bronze-layer:
-  #       build:
-  #         context: ./social-media-web-scrapping
-  #       container_name: bronze-layer-processor
-  #       environment:
-  #           - KAFKA_BROKER=kafka:9094
-  #           - KAFKA_GROUP_ID=bronze-layer-processor
-  #           - PRAW_API=stfQv-7DgTT_h6kveEkfFw
-  #           - BRONZE_POST_TOPIC=bronze_reddit_posts
-  #           - BRONZE_COMMENT_TOPIC=bronze_reddit_comments
-  #           - BRONZE_METADATA_TOPIC=bronze_reddit_metadata
-  #       volumes:
-  #           - ./:/app:cached,z
-  #       depends_on:
-  #           kafka:
-  #               condition: service_healthy
-  #       restart: unless-stopped
-  #       command: python social-media-web-scrapping/bronze_layer.py
+  bronze-layer:
+        build:
+          context: ./social-media-web-scrapping
+        container_name: bronze-layer-processor
+        networks:
+            - kafka-network
+        environment:
+            - KAFKA_BROKER=kafka:9092
+            - KAFKA_GROUP_ID=bronze-layer-processor
+            - PRAW_API=stfQv-7DgTT_h6kveEkfFw
+            - BRONZE_POST_TOPIC=bronze_reddit_posts
+            - BRONZE_COMMENT_TOPIC=bronze_reddit_comments
+            - BRONZE_METADATA_TOPIC=bronze_reddit_metadata
+        volumes:
+            - ./:/app:cached,z
+        depends_on:
+            kafka:
+                condition: service_healthy
+        restart: unless-stopped
+        command: python social-media-web-scrapping/bronze_layer.py
 
-  # silver-layer:
-  #       build:
-  #         context: ./social-media-web-scrapping
-  #       container_name: silver-layer-processor
-  #       environment:
-  #           - KAFKA_BROKER=kafka:9094
-  #           - KAFKA_GROUP_ID=silver-layer-processor
-  #           - BRONZE_POST_TOPIC=bronze_reddit_posts
-  #           - BRONZE_COMMENT_TOPIC=bronze_reddit_comments
-  #           - SILVER_POST_TOPIC=silver_reddit_posts
-  #           - SILVER_COMMENT_TOPIC=silver_reddit_comments
-  #       volumes:
-  #           - ./:/app:cached,z
-  #       depends_on:
-  #           kafka:
-  #               condition: service_healthy
-  #       restart: unless-stopped
-  #       command: python social-media-web-scrapping/silver_layer.py
+  silver-layer:
+        build:
+          context: ./social-media-web-scrapping
+        container_name: silver-layer-processor
+        networks:
+            - kafka-network
+        environment:
+            - KAFKA_BROKER=kafka:9092
+            - KAFKA_GROUP_ID=silver-layer-processor
+            - BRONZE_POST_TOPIC=bronze_reddit_posts
+            - BRONZE_COMMENT_TOPIC=bronze_reddit_comments
+            - SILVER_POST_TOPIC=silver_reddit_posts
+            - SILVER_COMMENT_TOPIC=silver_reddit_comments
+        volumes:
+            - ./:/app:cached,z
+        depends_on:
+            kafka:
+                condition: service_healthy
+        restart: unless-stopped
+        command: python social-media-web-scrapping/silver_layer.py
 
-  # gold-layer:
-  #       build:
-  #         context: ./social-media-web-scrapping
-  #       container_name: gold-layer-aggregator
-  #       environment:
-  #           - KAFKA_BROKER=kafka:9094
-  #           - KAFKA_GROUP_ID=gold-layer-aggregator
-  #           - BRONZE_METADATA_TOPIC=bronze_metadata
-  #           - SILVER_POST_TOPIC=silver_reddit_posts
-  #           - SILVER_COMMENT_TOPIC=silver_reddit_comments
-  #           - GOLD_COMPANY_ANALYTICS_TOPIC=gold_company_analytics
-  #           - GOLD_SECTOR_TOPIC=gold_sector_analytics
-  #           - OUT_FILE_PATH=/app/gold_company_analytics.jsonl
-  #       volumes:
-  #           - ./:/app:cached,z
-  #       depends_on:
-  #           kafka:
-  #               condition: service_healthy
-  #       restart: unless-stopped
-  #       command: python social-media-web-scrapping/gold_layer.py
+  gold-layer:
+        build:
+          context: ./social-media-web-scrapping
+        container_name: gold-layer-aggregator
+        networks:
+            - kafka-network
+        environment:
+            - KAFKA_BROKER=kafka:9092
+            - KAFKA_GROUP_ID=gold-layer-aggregator
+            - BRONZE_METADATA_TOPIC=bronze_metadata
+            - SILVER_POST_TOPIC=silver_reddit_posts
+            - SILVER_COMMENT_TOPIC=silver_reddit_comments
+            - GOLD_COMPANY_ANALYTICS_TOPIC=gold_company_analytics
+            - GOLD_SECTOR_TOPIC=gold_sector_analytics
+            - OUT_FILE_PATH=/app/gold_company_analytics.jsonl
+        volumes:
+            - ./:/app:cached,z
+        depends_on:
+            kafka:
+                condition: service_healthy
+        restart: unless-stopped
+        command: python social-media-web-scrapping/gold_layer.py
 
   # # Pathway Vector Store Pipeline (replaces Qdrant)
-  # pathway-vector-pipeline:
-  #       build:
-  #         context: ./social-media-web-scrapping
-  #       container_name: pathway-vector-ingestion-pipeline
-  #       ports:
-  #           - '8766:8766'
-  #       environment:
-  #           - KAFKA_BROKER=kafka:9094
-  #           - GOLD_SECTOR_TOPIC=gold_sector_analytics
-  #           - VECTOR_STORE_HOST=0.0.0.0
-  #           - VECTOR_STORE_PORT=8766
-  #           - EMBEDDING_MODEL=all-MiniLM-L6-v2
-  #           - CACHE_DIR=/app/cache
-  #       volumes:
-  #           - ./:/app:cached,z
-  #           - ./social-media-web-scrapping/pathway-cache:/app/cache
-  #       depends_on:
-  #           kafka:
-  #               condition: service_healthy
-  #           gold-layer:
-  #               condition: service_started
-  #       restart: unless-stopped
-  #       command: python social-media-web-scrapping/pathway_vector_pipeline.py
-  #       healthcheck:
-  #           test: ['CMD-SHELL', 'curl -f http://localhost:8766/v1/statistics || exit 1']
-  #           interval: 30s
-  #           timeout: 10s
-  #           retries: 5
-  #           start_period: 60s
+  pathway-vector-pipeline:
+        build:
+          context: ./social-media-web-scrapping
+        container_name: pathway-vector-ingestion-pipeline
+        networks:
+            - kafka-network
+        ports:
+            - '8766:8766'
+        environment:
+            - KAFKA_BROKER=kafka:9092
+            - GOLD_SECTOR_TOPIC=gold_sector_analytics
+            - VECTOR_STORE_HOST=0.0.0.0
+            - VECTOR_STORE_PORT=8766
+            - EMBEDDING_MODEL=all-MiniLM-L6-v2
+            - CACHE_DIR=/app/cache
+        volumes:
+            - ./:/app:cached,z
+            - ./social-media-web-scrapping/pathway-cache:/app/cache
+        depends_on:
+            kafka:
+                condition: service_healthy
+            gold-layer:
+                condition: service_started
+        restart: unless-stopped
+        command: python social-media-web-scrapping/pathway_vector_pipeline.py
+        healthcheck:
+            test: ['CMD-SHELL', 'curl -f http://localhost:8766/v1/statistics || exit 1']
+            interval: 30s
+            timeout: 10s
+            retries: 5
+            start_period: 60s
 
   # client-backend:
   #   build:

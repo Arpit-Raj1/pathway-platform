@@ -25,6 +25,7 @@ pathway:
   host: "0.0.0.0"
   port: 8765
   embedding_model: "all-MiniLM-L6-v2"
-  cache_dir: "./Cache"
+  # Vector store persistence cache (separate from scrape cache!)
+  vector_store_cache_dir: "./vector_cache"
   # Embedding dimension for all-MiniLM-L6-v2
   vector_size: 384
