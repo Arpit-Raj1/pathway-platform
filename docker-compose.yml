@@ -130,131 +130,143 @@ services:
       KAFKA_BROKER: kafka:9092
     ports:
       - "8123:8123"
+  
+  #kite-stream-service:
+  #  build: ./stock-data-pipelines/kite-stream-service/
+  #  networks:
+  #    - kafka-network
+  #  depends_on:
+  #    kafka:
+  #      condition: service_healthy
+  #  environment:
+  #    KAFKA_BROKER: kafka:9092
+  #    KITE_API_KEY: ${KITE_API_KEY}
+  #    KITE_ACCESS_TOKEN: ${KITE_ACCESS_TOKEN}
 
   replay-stream-service:
-    build: ./stock-data-pipelines/replay-stream-service/
-    networks:
-      - kafka-network
-    depends_on:
-      kafka:
-        condition: service_healthy
-    environment:
-      KAFKA_BROKER: kafka:9092
+   build: ./stock-data-pipelines/replay-stream-service/
+   networks:
+     - kafka-network
+   depends_on:
+     kafka:
+       condition: service_healthy
+   environment:
+     KAFKA_BROKER: kafka:9092
 
   stock-bronze-tier-pipeline:
-    build: ./stock-data-pipelines/bronze-tier-pipeline/
-    networks:
-      - kafka-network
-    depends_on:
-      kafka:
-        condition: service_healthy
-    environment:
-      KAFKA_BROKER: kafka:9092
+   build: ./stock-data-pipelines/bronze-tier-pipeline/
+   networks:
+     - kafka-network
+   depends_on:
+     kafka:
+       condition: service_healthy
+   environment:
+     KAFKA_BROKER: kafka:9092
 
   stock-silver-tier-pipeline:
-    build: ./stock-data-pipelines/silver-tier-pipeline/
-    networks:
-      - kafka-network
-    depends_on:
-      kafka:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    environment:
-      KAFKA_BROKER: kafka:9092
-      REDIS_HOST: redis
-      REDIS_HOST_PORT: 6379
-      MONGODB_URI: ${HIST_MONGODB_URI}
+   build: ./stock-data-pipelines/silver-tier-pipeline/
+   networks:
+     - kafka-network
+   depends_on:
+     kafka:
+       condition: service_healthy
+     redis:
+       condition: service_healthy
+   environment:
+     KAFKA_BROKER: kafka:9092
+     REDIS_HOST: redis
+     REDIS_HOST_PORT: 6379
+     MONGODB_URI: ${HIST_MONGODB_URI}
 
-  gdelt-fetcher:
-    build:
-      context: ./news-data-pipeline
-      dockerfile: Dockerfile.base
-    container_name: gdelt-fetcher
-    depends_on:
-      kafka:
-        condition: service_healthy
-    environment:
-      KAFKA_BROKER: kafka:9092
-      RAW_GDELT_TOPIC: raw_gdelt_events
-      GDELT_POLL_INTERVAL: 900  # 15 minutes
-    command: python gdelt_fetcher.py
-    networks:
-      - kafka-network
-    restart: unless-stopped
+  # gdelt-fetcher:
+  #   build:
+  #     context: ./news-data-pipeline
+  #     dockerfile: Dockerfile.base
+  #   container_name: gdelt-fetcher
+  #   depends_on:
+  #     kafka:
+  #       condition: service_healthy
+  #   environment:
+  #     KAFKA_BROKER: kafka:9092
+  #     RAW_GDELT_TOPIC: raw_gdelt_events
+  #     GDELT_POLL_INTERVAL: 900  # 15 minutes
+  #   command: python gdelt_fetcher.py
+  #   networks:
+  #     - kafka-network
+  #   restart: unless-stopped
 
-  news-bronze-pipeline:
-    build:
-      context: ./news-data-pipeline
-      dockerfile: Dockerfile.base
-    container_name: gdelt-bronze-pipeline
-    depends_on:
-      kafka:
-        condition: service_healthy
-    environment:
-      KAFKA_BROKER: kafka:9092
-      RAW_GDELT_TOPIC: raw_gdelt_events
-      PROCESSED_GDELT_TOPIC: processed_gdelt_events
-      OUTPUT_FILE: /data/processed_events.jsonl
-    command: python bronze_pipeline.py
-    volumes:
-      - ./data:/data
-    networks:
-      - kafka-network
-    restart: unless-stopped
+  # news-bronze-pipeline:
+  #   build:
+  #     context: ./news-data-pipeline
+  #     dockerfile: Dockerfile.base
+  #   container_name: gdelt-bronze-pipeline
+  #   depends_on:
+  #     kafka:
+  #       condition: service_healthy
+  #   environment:
+  #     KAFKA_BROKER: kafka:9092
+  #     RAW_GDELT_TOPIC: raw_gdelt_events
+  #     PROCESSED_GDELT_TOPIC: processed_gdelt_events
+  #     OUTPUT_FILE: /data/processed_events.jsonl
+  #   command: python bronze_pipeline.py
+  #   volumes:
+  #     - ./data:/data
+  #   networks:
+  #     - kafka-network
+  #   restart: unless-stopped
 
 
-  news-silver-pipeline:
-    build:
-      context: ./news-data-pipeline
-      dockerfile: Dockerfile.base
-    container_name: gdelt-silver-pipeline
-    depends_on:
-      kafka:
-        condition: service_healthy
-    environment:
-      KAFKA_BROKER: kafka:9092
-      PROCESSED_GDELT_TOPIC: processed_gdelt_events
-      ENRICHED_GDELT_TOPIC: enriched_gdelt_events
-      ENRICHED_FILE: /data/enriched_events.jsonl
-      AGGREGATES_FILE: /data/country_aggregates.jsonl
-    command: python silver_pipeline.py
-    volumes:
-      - ./data:/data
-    networks:
-      - kafka-network
-    restart: unless-stopped
+  # news-silver-pipeline:
+  #   build:
+  #     context: ./news-data-pipeline
+  #     dockerfile: Dockerfile.base
+  #   container_name: gdelt-silver-pipeline
+  #   depends_on:
+  #     kafka:
+  #       condition: service_healthy
+  #   environment:
+  #     KAFKA_BROKER: kafka:9092
+  #     PROCESSED_GDELT_TOPIC: processed_gdelt_events
+  #     ENRICHED_GDELT_TOPIC: enriched_gdelt_events
+  #     ENRICHED_FILE: /data/enriched_events.jsonl
+  #     AGGREGATES_FILE: /data/country_aggregates.jsonl
+  #   command: python silver_pipeline.py
+  #   volumes:
+  #     - ./data:/data
+  #   networks:
+  #     - kafka-network
+  #   restart: unless-stopped
 
   # Pathway Vector Store for News Pipeline (replaces Qdrant)
-  news-gold-pipeline:
-    build:
-      context: ./news-data-pipeline
-      dockerfile: Dockerfile.gold
-    container_name: gdelt-gold-pipeline
-    ports:
-      - "8765:8765"
-    depends_on:
-      kafka:
-        condition: service_healthy
-    environment:
-      KAFKA_BROKER: kafka:9092
-      ENRICHED_GDELT_TOPIC: enriched_gdelt_events
-      VECTOR_STORE_HOST: 0.0.0.0
-      VECTOR_STORE_PORT: 8765
-      EMBEDDING_MODEL: all-MiniLM-L6-v2
-      CACHE_DIR: /data/cache
-    command: python pathway_vector_pipeline.py
-    volumes:
-      - ./data:/data
-    networks:
-      - kafka-network
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8765/v1/statistics || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
-      start_period: 60s
+  # news-gold-pipeline:
+  #   build:
+  #     context: ./news-data-pipeline
+  #     dockerfile: Dockerfile.gold
+  #   container_name: gdelt-gold-pipeline
+  #   ports:
+  #     - "8765:8765"
+  #   depends_on:
+  #     kafka:
+  #       condition: service_healthy
+  #   environment:
+  #     KAFKA_BROKER: kafka:9092
+  #     ENRICHED_GDELT_TOPIC: enriched_gdelt_events
+  #     VECTOR_STORE_HOST: 0.0.0.0
+  #     VECTOR_STORE_PORT: 8765
+  #     EMBEDDING_MODEL: all-MiniLM-L6-v2
+  #     CACHE_DIR: /data/cache
+  #   command: python pathway_vector_pipeline.py
+  #   volumes:
+  #     - ./data:/data
+  #   networks:
+  #     - kafka-network
+  #   restart: unless-stopped
+  #   healthcheck:
+  #     test: ["CMD-SHELL", "curl -f http://localhost:8765/v1/statistics || exit 1"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 5
+  #     start_period: 60s
 
   # # Old Qdrant configuration (replaced with Pathway VectorStoreServer)
   # qdrant:
@@ -364,16 +376,16 @@ services:
   #     - backend
   #
   
-  nuq-postgres:
-    build: firecrawl-webscraper/apps/nuq-postgres
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: postgres
-    networks:
-      - backend
-    ports:
-      - "5433:5432"
+  # nuq-postgres:
+  #   build: firecrawl-webscraper/apps/nuq-postgres
+  #   environment:
+  #     POSTGRES_USER: postgres
+  #     POSTGRES_PASSWORD: postgres
+  #     POSTGRES_DB: postgres
+  #   networks:
+  #     - backend
+  #   ports:
+  #     - "5433:5432"
 
   # stock-repository-job:
   #   build: ./stock-repository-job

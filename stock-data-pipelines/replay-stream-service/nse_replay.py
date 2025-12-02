@@ -71,8 +71,8 @@ stock_stream = pw.demo.replay_csv_with_time(
     schema=StockSchema,
     time_column="timestamp_ms",
     unit="ms",
-    autocommit_ms=500,
-    speedup=20
+    autocommit_ms=100,
+    speedup=60
 )
 
 pw.io.kafka.write(

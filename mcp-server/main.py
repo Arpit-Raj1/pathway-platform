@@ -49,12 +49,12 @@ class RequestSchema(pw.Schema):
 
 class NewsRequestSchema(pw.Schema):
     ticker: str
-    k: int = 5  # Number of news results to return
+    k: int  # Number of news results to return
 
 
 class SocialRequestSchema(pw.Schema):
     ticker: str
-    k: int = 5  # Number of social media results to return
+    k: int  # Number of social media results to return
 
 
 def query_vector_store(query: str, k: int = 5, metadata_filter: Optional[str] = None) -> list:

@@ -3,6 +3,7 @@ import pathway as pw
 def safe_div(a, b):
     return pw.if_else(b == 0, 0, a / b)
 
+
 class PCTAccumulator(pw.BaseCustomAccumulator):
     def __init__(self, prev, crr):
         self.prev = prev
@@ -17,12 +18,14 @@ class PCTAccumulator(pw.BaseCustomAccumulator):
         self.prev = self.crr
         self.crr = self.other
     
-    def compute_result(self):
+    def compute_result(self) -> float:
         return (self.crr - self.prev) / self.prev
 
+
 class RSIAccumulator(pw.BaseCustomAccumulator):
-    def __init__(self, prev, avg_gain, avg_loss, gain_count, loss_count):
+    def __init__(self, prev, val, avg_gain, avg_loss, gain_count, loss_count):
         self.prev = prev
+        self.val = val
         self.avg_gain = avg_gain
         self.avg_loss = avg_loss
         self.gain_count = gain_count
@@ -31,17 +34,26 @@ class RSIAccumulator(pw.BaseCustomAccumulator):
     @classmethod
     def from_row(cls, row):
         [val] = row
-        return cls(val, 0, 0, 0, 0)
+        return cls(val, val, 0, 0, 0, 0)
 
     def update(self, other):
-        if other.prev > self.prev:
-            self.avg_gain = (self.gain_count * self.avg_gain + other.prev - self.prev) / (self.gain_count + 1)
+        if other.val > self.val:
+            self.avg_gain = (self.gain_count * self.avg_gain + other.val - self.val) / (self.gain_count + 1)
             self.gain_count += 1
-        elif other.prev < self.prev:
-            self.avg_loss = (self.loss_count * self.avg_loss + self.prev - other.prev) / (self.loss_count + 1)
+        elif other.val < self.val:
+            self.avg_loss = (self.loss_count * self.avg_loss + self.val - other.val) / (self.loss_count + 1)
             self.loss_count += 1
 
-        self.prev = other.prev
+        self.prev = self.val
+        self.val = other.val
+
+    def retract(self, other):
+        if other.val > other.prev:
+            self.avg_gain = (self.gain_count * self.avg_gain - (other.val - other.prev)) / (self.gain_count - 1)
+            self.gain_count -= 1
+        elif other.val < other.prev:
+            self.avg_loss = (self.loss_count * self.avg_loss - (other.prev - other.val)) / (self.loss_count - 1)
+            self.loss_count -= 1
 
     def compute_result(self) -> float:
         if self.avg_loss == 0:
@@ -50,11 +62,11 @@ class RSIAccumulator(pw.BaseCustomAccumulator):
         return 100 - 100 / (1 + self.avg_gain / self.avg_loss)
 
 class ATRAccumulator(pw.BaseCustomAccumulator):
-    def __init__(self, high, low, close, prev_close, atr, count):
+    def __init__(self, high, low, close, tr, atr, count):
         self.high = high
         self.low = low
         self.close = close
-        self.prev_close = prev_close
+        self.tr = tr
         self.atr = atr
         self.count = count
 
@@ -64,26 +76,29 @@ class ATRAccumulator(pw.BaseCustomAccumulator):
         return cls(high, low, close, 0, 0, 0)
 
     def update(self, other):
-        self.prev_close = self.close
+        self.tr = max(
+            other.high - other.low,
+            abs(other.high - self.close),
+            abs(other.low - self.close),
+        )
+
+        self.atr = (self.count * self.atr + self.tr) / (self.count + 1)
+        self.count += 1
 
         self.high = other.high
         self.low = other.low
         self.close = other.close
 
-        tr = max(
-            self.high - self.low,
-            abs(self.high - self.prev_close),
-            abs(self.low - self.prev_close),
-        )
-
-        self.atr = (self.count * self.atr + tr) / (self.count + 1)
-        self.count += 1
+    def retract(self, other):
+        self.atr = (self.count * self.atr - other.tr) / (self.count - 1)
+        self.count -= 1
 
     def compute_result(self) -> float:
         return self.atr
 
 class EMAAccumulator(pw.BaseCustomAccumulator):
-    def __init__(self, mult, val, ema):
+    def __init__(self, n, mult, val, ema):
+        self.n = n
         self.mult = mult
         self.val = val
         self.ema = ema
@@ -91,11 +106,14 @@ class EMAAccumulator(pw.BaseCustomAccumulator):
     @classmethod
     def from_row(cls, row):
         [[n, val]] = row
-        mult = 2 / (n + 1)
-        return cls(mult, val, 0)
+        return cls(n, 2 / (n + 1), val, val)
 
     def update(self, other):
         self.ema = (1 - self.mult) * self.ema + self.mult * other.val
+
+    def retract(self, other):
+        #self.ema -= ((1 - self.mult) ** self.n) * other.val
+        pass
 
     def compute_result(self) -> float:
         return self.ema
