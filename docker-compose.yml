@@ -3,6 +3,10 @@ networks:
     driver: bridge
   backend:
     driver: bridge
+  gdelt-network:
+    driver: bridge
+  gdelt-shared-network:
+    external: true
 
 x-common-service: &common-service
   build: firecrawl-webscraper/apps/api
@@ -198,22 +202,35 @@ services:
              capabilities: [gpu]
 
 
-  # gdelt-fetcher:
-  #   build:
-  #     context: ./news-data-pipeline
-  #     dockerfile: Dockerfile.base
-  #   container_name: gdelt-fetcher
-  #   depends_on:
-  #     kafka:
-  #       condition: service_healthy
-  #   environment:
-  #     KAFKA_BROKER: kafka:9092
-  #     RAW_GDELT_TOPIC: raw_gdelt_events
-  #     GDELT_POLL_INTERVAL: 900  # 15 minutes
-  #   command: python gdelt_fetcher.py
-  #   networks:
-  #     - kafka-network
-  #   restart: unless-stopped
+  news-silver-pipeline:
+    build:
+      context: ./news-data-pipeline
+      dockerfile: Dockerfile.base
+    container_name: gdelt-silver-pipeline
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_BROKER: kafka:9092
+      PROCESSED_GDELT_TOPIC: processed_gdelt_events
+      ENRICHED_GDELT_TOPIC: enriched_gdelt_events
+      ENRICHED_FILE: /data/enriched_events.jsonl
+      AGGREGATES_FILE: /data/country_aggregates.jsonl
+      FIRECRAWL_URL: http://firecrawl-api:3002
+      SCRAPE_TIMEOUT: 60
+      SCRAPE_CACHE_DIR: /data/cache
+      SKIP_SCRAPING: 'false'
+      SCRAPE_WORKERS: '10'
+      FROM_BRONZE_FILE: /data/FROM_BRONZE.jsonl
+      TO_GOLD_FILE: /data/TO_GOLD.jsonl
+    command: python silver_pipeline.py
+    volumes:
+      - ./data:/data
+    networks:
+      - kafka-network
+      - backend
+      - gdelt-shared-network
+    restart: unless-stopped
 
   # news-bronze-pipeline:
   #   build:
@@ -336,26 +353,28 @@ services:
   #   networks:
   #     - backend
   
-  # firecrawl-api:
-  #   <<: *common-service
-  #   networks:
-  #     - backend
-  #     - kafka-network
-  #   environment:
-  #     <<: *common-env
-  #     HOST: "0.0.0.0"
-  #     PORT: ${INTERNAL_PORT:-3002}
-  #     EXTRACT_WORKER_PORT: ${EXTRACT_WORKER_PORT:-3004}
-  #     WORKER_PORT: ${WORKER_PORT:-3005}
-  #     NUQ_WORKER_COUNT: '10'
-  #     ENV: local
-  #     REDIS_URL: redis://redis:6379
-  #   depends_on:
-  #     - redis
-  #     - playwright-service
-  #   ports:
-  #     - "${PORT:-3002}:${INTERNAL_PORT:-3002}"
-  #   command: node dist/src/harness.js --start-docker
+  firecrawl-api:
+    <<: *common-service
+    container_name: firecrawl-api
+    networks:
+      - backend
+      - kafka-network
+      - gdelt-shared-network
+    environment:
+      <<: *common-env
+      HOST: "0.0.0.0"
+      PORT: ${INTERNAL_PORT:-3002}
+      EXTRACT_WORKER_PORT: ${EXTRACT_WORKER_PORT:-3004}
+      WORKER_PORT: ${WORKER_PORT:-3005}
+      NUQ_WORKER_COUNT: '10'
+      ENV: local
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      - redis
+      - playwright-service
+    ports:
+      - "${PORT:-3002}:${INTERNAL_PORT:-3002}"
+    command: node dist/src/harness.js --start-docker
 
   redis:
     image: redis:alpine
