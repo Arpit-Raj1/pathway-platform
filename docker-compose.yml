@@ -178,6 +178,26 @@ services:
      REDIS_HOST_PORT: 6379
      MONGODB_URI: ${HIST_MONGODB_URI}
 
+  stock-gold-tier-pipeline:
+   build: ./stock-data-pipelines/gold-tier-pipeline/
+   networks:
+    - kafka-network
+   depends_on:
+    kafka: 
+     condition: service_healthy
+   environment:
+    KAFKA_BROKER: kafka:9092
+    NVIDIA_VISIBLE_DEVICES: all
+    NVIDIA_DRIVER_CAPABILITIES: compute,utility
+   deploy:
+     resources:
+       reservations:
+         devices:
+           - driver: nvidia
+             count: 1          
+             capabilities: [gpu]
+
+
   # gdelt-fetcher:
   #   build:
   #     context: ./news-data-pipeline
