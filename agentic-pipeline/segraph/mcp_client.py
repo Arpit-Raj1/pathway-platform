@@ -1,6 +1,7 @@
 import asyncio
 from fastmcp import Client
 from langchain_mcp_adapters.client import MultiServerMCPClient
+import traceback
 
 PATHWAY_MCP_URL = "http://localhost:8123/mcp"
 client = Client(PATHWAY_MCP_URL)
@@ -19,16 +20,20 @@ async def call_tool(name,query):
     
 #Get langchain tools
 async def get_langchain_tools():
+    # Connect to your FastMCP server as an MCP server
     mcp_client = MultiServerMCPClient({
-            "pathway": {
-                "url": "http://localhost:8123/mcp",
-                "transport": "streamable_http"
-            }
-        })
+        "pathway": {
+            "url": "http://localhost:8123/mcp",
+            "transport": "streamable_http"
+        }
+    })
 
     try:
-        langchain_tools = await mcp_client.get_tools()
-        return langchain_tools
+        # This returns LangChain-compatible Tool objects
+        tools = await mcp_client.get_tools()
+        return tools
+
     except Exception as e:
-        print(f"Failed to fetch tools: {e}")
+        print("Error loading tools:", e)
+        traceback.print_exc()          # ← full traceback here
         return []

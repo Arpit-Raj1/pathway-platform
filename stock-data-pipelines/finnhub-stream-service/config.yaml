@@ -1,3 +1,0 @@
-stocks_to_monitor: ["BINANCE:BTCUSDT", "BINANCE:ETHUSDT"]
-kafka:
-  stocks_topic: "raw_stock_data"
