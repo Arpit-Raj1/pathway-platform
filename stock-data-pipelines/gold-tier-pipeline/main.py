@@ -23,7 +23,7 @@ SEQ_LENGTH = 60
 THRESHOLD = 0.55
 BATCH_SIZE = 32       
 MAX_WAIT_TIME = 0.1
-DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+DEVICE = torch.device("cuda" if not torch.cuda.is_available() else "cpu")
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
