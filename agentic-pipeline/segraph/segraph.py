@@ -1,6 +1,7 @@
 import os
 import logging
 from . import mcp_client as mcpc
+from .guardrails import input_guardrail, output_guardrail
 from langchain_openai import ChatOpenAI
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import AIMessage, ToolMessage
@@ -12,7 +13,6 @@ import matplotlib.patches as mpatches
 import textwrap
 import random
 import copy
-import functools
 import json
 import asyncio
 
@@ -302,6 +302,11 @@ class SEGraph:
         self.app = self.graph.compile()
         
     async def invoke(self,query):
+        if(self.depth==0):
+            response = input_guardrail(query)
+            if not response:
+                return ("I am sorry, I can't help with that request",0,json.dumps({}))
+
         node_no = len(self.nodes)
         self.nodes.append(query)
         #Appending dummy color (Will be changed later)
@@ -336,6 +341,8 @@ class SEGraph:
         json_output = json.dumps(structure, indent=2, ensure_ascii=False)
 
         logger.info(result['answer'])
+        if(self.depth==0):
+            result['answer'] = output_guardrail(result['answer'])
         return (result['answer'],result['node_no'],json_output)
     
     def drawGraph(self):

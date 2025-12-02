@@ -2,10 +2,10 @@ import logging
 import os
 import requests
 from typing import Optional
-
 import pathway as pw
 from pathway.xpacks.llm.mcp_server import McpServable, McpServer, PathwayMcp
 from schemas.enriched_schema import EnrichedSchema
+from search_tool import web_search
 
 logging.basicConfig(
     level=logging.INFO,
@@ -56,6 +56,9 @@ class SocialRequestSchema(pw.Schema):
     ticker: str
     k: int  # Number of social media results to return
 
+class WebRequestSchema(pw.Schema):
+    query: str
+    k: int  # Number of social media results to return
 
 def query_vector_store(query: str, k: int = 5, metadata_filter: Optional[str] = None) -> list:
     """
@@ -282,6 +285,14 @@ class StockDataTool(McpServable):
             result=fetch_social(pw.this.ticker, pw.this.k)
         )
 
+    def get_web(self, input_from_client: pw.Table) -> pw.Table:
+        @pw.udf
+        def call_web_search(query: str, k: int):
+            return web_search(query, k)
+
+        return input_from_client.select(
+            result=call_web_search(pw.this.query, pw.this.k))
+   
     def register_mcp(self, server: McpServer):
         server.tool(
             "get_olhc_and_prediction",
@@ -298,7 +309,13 @@ class StockDataTool(McpServable):
             request_handler=self.get_social,
             schema=SocialRequestSchema,
         )
+        server.tool(
+            "web_search",
+            request_handler=self.get_web,
+            schema=WebRequestSchema,
+        )
     
+
 pathway_mcp_server = PathwayMcp(
     name="Pathway MCP Server",
     transport="streamable-http",
