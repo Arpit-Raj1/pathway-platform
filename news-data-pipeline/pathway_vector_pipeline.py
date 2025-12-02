@@ -44,7 +44,8 @@ ENRICHED_TOPIC = os.environ.get('ENRICHED_GDELT_TOPIC', config['kafka']['enriche
 VECTOR_STORE_HOST = os.environ.get('VECTOR_STORE_HOST', config.get('pathway', {}).get('host', '0.0.0.0'))
 VECTOR_STORE_PORT = int(os.environ.get('VECTOR_STORE_PORT', config.get('pathway', {}).get('port', 8765)))
 EMBEDDING_MODEL = os.environ.get('EMBEDDING_MODEL', config.get('pathway', {}).get('embedding_model', 'all-MiniLM-L6-v2'))
-CACHE_DIR = os.environ.get('CACHE_DIR', config.get('pathway', {}).get('cache_dir', './Cache'))
+# Use separate directory for vector store persistence (NOT the scrape cache!)
+VECTOR_STORE_CACHE_DIR = os.environ.get('VECTOR_STORE_CACHE_DIR', config.get('pathway', {}).get('vector_store_cache_dir', './vector_cache'))
 
 # Company tagger settings
 COMPANIES_FILE = os.environ.get('COMPANIES_FILE', 'companies_data.json')
@@ -98,6 +99,7 @@ logger.info(f"Vector Store endpoint: {VECTOR_STORE_HOST}:{VECTOR_STORE_PORT}")
 logger.info(f"Embedding model: {EMBEDDING_MODEL}")
 logger.info(f"Companies file: {COMPANIES_FILE}")
 logger.info(f"Batch flush interval: {BATCH_FLUSH_INTERVAL_MS}ms")
+logger.info(f"Vector store cache: {VECTOR_STORE_CACHE_DIR}")
 
 # Initialize company tagger
 logger.info(f"Loading company tagger from: {COMPANIES_FILE}")
@@ -322,6 +324,6 @@ vector_server.run_server(
     host=VECTOR_STORE_HOST,
     port=VECTOR_STORE_PORT,
     with_cache=True,
-    cache_backend=pw.persistence.Backend.filesystem(CACHE_DIR),
+    cache_backend=pw.persistence.Backend.filesystem(VECTOR_STORE_CACHE_DIR),
     threaded=False,  # Run in main thread (blocking)
 )

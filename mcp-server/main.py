@@ -158,7 +158,7 @@ class StockDataTool(McpServable):
             results = query_vector_store(
                 query=f"{ticker} company stock news",
                 k=k,
-                metadata_filter=f"contains(primary_tickers || `[]`, '{ticker.upper()}')"
+                metadata_filter=f"contains(primary_tickers || `[]`, `{ticker.upper()}`)"
             )
             
             if not results:
@@ -217,7 +217,7 @@ class StockDataTool(McpServable):
             results = query_social_vector_store(
                 query=f"{ticker} stock discussion reddit",
                 k=k,
-                metadata_filter=f"(ticker == '{ticker.upper()}' || contains(tickers_mentioned || `[]`, '{ticker.upper()}'))"
+                metadata_filter=f"(ticker == `{ticker.upper()}` || contains(tickers_mentioned || `[]`, `{ticker.upper()}`))"
             )
             
             if not results:

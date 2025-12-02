@@ -75,7 +75,8 @@ ENRICHED_TOPIC = os.environ.get('ENRICHED_GDELT_TOPIC', config['kafka']['enriche
 VECTOR_STORE_HOST = os.environ.get('VECTOR_STORE_HOST', config.get('pathway', {}).get('host', '0.0.0.0'))
 VECTOR_STORE_PORT = int(os.environ.get('VECTOR_STORE_PORT', config.get('pathway', {}).get('port', 8765)))
 EMBEDDING_MODEL = os.environ.get('EMBEDDING_MODEL', config.get('pathway', {}).get('embedding_model', 'all-MiniLM-L6-v2'))
-CACHE_DIR = os.environ.get('CACHE_DIR', config.get('pathway', {}).get('cache_dir', './Cache'))
+# Use separate directory for vector store persistence (NOT the scrape cache!)
+VECTOR_STORE_CACHE_DIR = os.environ.get('VECTOR_STORE_CACHE_DIR', config.get('pathway', {}).get('vector_store_cache_dir', './vector_cache'))
 
 # Micro-batch settings - should match silver pipeline
 BATCH_FLUSH_INTERVAL_MS = int(os.environ.get('BATCH_FLUSH_INTERVAL_MS', '5000'))  # 5 seconds default
@@ -90,7 +91,7 @@ logger.info(f"  Kafka: {rdkafka_settings['bootstrap.servers']}")
 logger.info(f"  Input topic: {ENRICHED_TOPIC}")
 logger.info(f"  Vector Store: {VECTOR_STORE_HOST}:{VECTOR_STORE_PORT}")
 logger.info(f"  Embedding model: {EMBEDDING_MODEL}")
-logger.info(f"  Cache dir: {CACHE_DIR}")
+logger.info(f"  Vector store cache: {VECTOR_STORE_CACHE_DIR}")
 logger.info(f"  Companies file: {COMPANIES_FILE}")
 logger.info(f"  Batch interval: {BATCH_FLUSH_INTERVAL_MS}ms")
 logger.info("=" * 60)
@@ -320,6 +321,6 @@ vector_server.run_server(
     host=VECTOR_STORE_HOST,
     port=VECTOR_STORE_PORT,
     with_cache=True,
-    cache_backend=pw.persistence.Backend.filesystem(CACHE_DIR),
+    cache_backend=pw.persistence.Backend.filesystem(VECTOR_STORE_CACHE_DIR),
     threaded=False,
 )
