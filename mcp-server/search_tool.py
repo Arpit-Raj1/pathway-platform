@@ -29,8 +29,8 @@ class WebSearchTool:
 
         return ""
 
-    
-    def search(self, query: str, max_results: Optional[int] = None) -> List[Dict[str, str]]:
+
+    def search(self, query: str, max_results: Optional[int] = None) -> List[Dict]:
         if max_results is None:
             max_results = self.max_results
         
@@ -46,13 +46,14 @@ class WebSearchTool:
                     title = r.get("title", url)
                     snippet = r.get("body", "")
                     
-                    # Fetch full content
                     content = self.fetch_page_content(url)
                     
                     if content:
-                        # Clean content
                         lines = content.splitlines()
-                        cleaned_lines = [line.strip() for line in lines if len(line.split()) > 5]
+                        cleaned_lines = [
+                            line.strip()
+                            for line in lines if len(line.split()) > 5
+                        ]
                         cleaned_content = "\n".join(cleaned_lines).strip()
                         
                         if cleaned_content and len(cleaned_content) > 100:
@@ -65,36 +66,38 @@ class WebSearchTool:
         except Exception as e:
             print(f"Search failed: {e}")
         
-        return results_list
+        return results_list   # <-- FIXED (return list, not string)
+
     
-    def search_and_summarize(self, query: str, max_results: Optional[int] = None) -> dict:
+    def search_and_summarize(self, query: str, max_results: Optional[int] = None) -> str:
         results = self.search(query, max_results)
         
         if not results:
-            return {"query": query, "results": [], "message": f"No results found for query: {query}"}
+            return "No results found."
         
         formatted_results = []
         for result in results:
-            formatted_results.append({
-                "title": result["title"],
-                "url": result["url"],
-                "content": result["content"][:2000]
-            })
-        
-        return {"query": query, "results": formatted_results}
+            formatted_results.append(
+                f'''
+"title": "{result["title"]}",
+"url": "{result["url"]}",
+"content": "{result["content"][:2000].replace('"', "'")}"
+                '''
+            )
+        return "\n".join(formatted_results)
 
 
-# websearch function (The main function which is used as a tool)
-def web_search(query: str, max_results: int = 5) -> dict:
-    '''Returns the results of a websearch for a query'''
+def web_search(query: str, max_results: int = 5) -> str:
     tool = WebSearchTool(max_results=max_results)
     return tool.search_and_summarize(query, max_results)
 
-# Example usage
+
 if __name__ == "__main__":
     print("Using WebSearchTool class")
     tool = WebSearchTool(max_results=2)
+    
     results = tool.search("latest AI developments 2024")
+    
     print(f"Found {len(results)} results")
     for r in results:
         print(f"\nTitle: {r['title']}")

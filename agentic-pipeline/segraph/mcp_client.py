@@ -29,11 +29,10 @@ async def get_langchain_tools():
     })
 
     try:
-        # This returns LangChain-compatible Tool objects
         tools = await mcp_client.get_tools()
         return tools
 
     except Exception as e:
         print("Error loading tools:", e)
-        traceback.print_exc()          # ← full traceback here
+        traceback.print_exc()        
         return []
