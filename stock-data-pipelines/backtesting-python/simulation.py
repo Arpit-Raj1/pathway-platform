@@ -235,5 +235,6 @@ def run_strategy_simulation(
         "sell_loss_y": sell_loss_y,
         "confidence": probabilities,
         "dates": valid_dates,
+        "valid_closes": valid_closes,
         "wallet": balance_history
     }
