@@ -1,0 +1,3 @@
+rules:
+  - pattern: "kafka.server<type=(.+), name=(.+)><>(Count|Value)"
+

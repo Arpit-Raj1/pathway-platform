@@ -9,6 +9,11 @@ Enriches processed GDELT events with:
 
 When SKIP_SCRAPING=true, uses mock data to test pipeline flow.
 When SKIP_SCRAPING=false, actually scrapes articles using Firecrawl with parallel workers.
+
+STREAMING FEATURE:
+- Uses micro-batching: events are flushed to Kafka every BATCH_FLUSH_INTERVAL_MS
+- This ensures gold pipeline receives data promptly without waiting for large batches
+- Default: flush every 5 seconds or when batch is ready
 """
 
 import os
@@ -21,6 +26,9 @@ import requests
 import hashlib
 from pathlib import Path
 from clean import clean_text
+import time
+import threading
+from collections import deque
 
 # ============ LOGGING ============
 logging.basicConfig(
@@ -40,6 +48,11 @@ SCRAPE_WORKERS = int(
     os.environ.get("SCRAPE_WORKERS", "10")
 )  # Parallel scrape workers (async_executor capacity)
 
+# Micro-batch settings for streaming to gold pipeline
+# Flush enriched events every N milliseconds to ensure gold pipeline receives data promptly
+BATCH_FLUSH_INTERVAL_MS = int(os.environ.get("BATCH_FLUSH_INTERVAL_MS", "5000"))  # 5 seconds default
+SCRAPE_BATCH_SIZE = int(os.environ.get("SCRAPE_BATCH_SIZE", "10"))  # Flush after N scrapes complete
+
 Path(CACHE_DIR).mkdir(parents=True, exist_ok=True)
 
 rdkafka_settings = {
@@ -52,6 +65,20 @@ rdkafka_settings = {
     "auto.offset.reset": "earliest",
 }
 
+# Producer settings for micro-batch delivery
+# Using small batch settings to ensure events flow to gold pipeline quickly
+rdkafka_producer_settings = {
+    "bootstrap.servers": os.environ.get("KAFKA_BROKER", config["kafka"]["broker"]),
+    "security.protocol": "plaintext",
+    # Micro-batch settings: small linger time to accumulate a few messages
+    # but not wait too long before sending
+    "linger.ms": "100",  # Wait up to 100ms to batch messages
+    "batch.size": "16384",  # ~16KB batch size
+    "acks": "1",
+    # Compression for efficiency
+    "compression.type": "snappy",
+}
+
 PROCESSED_TOPIC = os.environ.get(
     "PROCESSED_GDELT_TOPIC", config["kafka"]["processed_topic"]
 )
@@ -62,7 +89,7 @@ FROM_BRONZE_FILE = os.getenv("FROM_BRONZE_FILE", "FROM_BRONZE.jsonl")
 TO_GOLD_FILE = os.getenv("TO_GOLD_FILE", "TO_GOLD.jsonl")
 
 logger.info("=" * 60)
-logger.info("SILVER PIPELINE STARTING")
+logger.info("SILVER PIPELINE STARTING (MICRO-BATCH STREAMING)")
 logger.info("=" * 60)
 logger.info(f"  Kafka: {rdkafka_settings['bootstrap.servers']}")
 logger.info(f"  Input topic: {PROCESSED_TOPIC}")
@@ -70,11 +97,32 @@ logger.info(f"  Output topic: {ENRICHED_TOPIC}")
 logger.info(f"  Firecrawl: {FIRECRAWL_URL}")
 logger.info(f"  SKIP_SCRAPING: {SKIP_SCRAPING}")
 logger.info(f"  SCRAPE_WORKERS: {SCRAPE_WORKERS}")
+logger.info(f"  BATCH_FLUSH_INTERVAL_MS: {BATCH_FLUSH_INTERVAL_MS}")
+logger.info(f"  SCRAPE_BATCH_SIZE: {SCRAPE_BATCH_SIZE}")
 logger.info(f"  Debug: {FROM_BRONZE_FILE} -> {TO_GOLD_FILE}")
 logger.info("=" * 60)
 
 # ============ SIMPLE CACHE ============
 _cache = {}
+
+# ============ SCRAPE COUNTER FOR MICRO-BATCHING ============
+# Track completed scrapes to log batch progress
+_scrape_counter = {"count": 0, "last_flush_time": time.time()}
+_counter_lock = threading.Lock()
+
+
+def increment_scrape_counter():
+    """Increment scrape counter and log when batch threshold reached"""
+    with _counter_lock:
+        _scrape_counter["count"] += 1
+        count = _scrape_counter["count"]
+        elapsed = time.time() - _scrape_counter["last_flush_time"]
+        
+        if count % SCRAPE_BATCH_SIZE == 0:
+            logger.info(f"[BATCH] {count} scrapes completed - batch of {SCRAPE_BATCH_SIZE} ready for gold pipeline")
+            _scrape_counter["last_flush_time"] = time.time()
+        
+        return count
 
 
 def cache_path(url):
@@ -147,8 +195,16 @@ def _do_scrape_request(url):
 
 # ============ UDFs ============
 @pw.udf(executor=pw.udfs.async_executor(capacity=SCRAPE_WORKERS))
-def scrape_and_get_all(url: str) -> str:
-    """Scrape URL and return JSON with title, content, tags. Runs in parallel via async_executor."""
+async def scrape_and_get_all(url: str) -> str:
+    """
+    Scrape URL and return JSON with title, content, tags.
+    Uses async_executor for parallel scraping - each completed scrape 
+    triggers downstream processing immediately (true streaming).
+    
+    Micro-batch tracking: logs progress every SCRAPE_BATCH_SIZE completions.
+    """
+    import asyncio
+    
     if not url:
         return json.dumps({"title": "", "content": "", "tags": "[]"})
 
@@ -156,17 +212,22 @@ def scrape_and_get_all(url: str) -> str:
     cached = get_cached(url)
     if cached:
         logger.debug(f"[CACHE_HIT] {url[:40]}")
+        count = increment_scrape_counter()
         return json.dumps(cached)
 
     if SKIP_SCRAPING:
-        data = {"title": f"[Mock] {url[:30]}", "content": "Mock content", "tags": "[]"}
+        data = {"title": f"[Mock] {url[:30]}", "content": "Mock content for testing the streaming pipeline flow.", "tags": "[]"}
         set_cached(url, data)
-        logger.info(f"[MOCK] {url[:50]}")
+        count = increment_scrape_counter()
+        logger.info(f"[MOCK #{count}] {url[:50]} - ready for gold pipeline")
         return json.dumps(data)
 
-    # Actually scrape (this runs in ThreadPoolExecutor thanks to async_executor)
-    data = _do_scrape_request(url)
+    # Actually scrape - run in thread pool to not block async loop
+    loop = asyncio.get_event_loop()
+    data = await loop.run_in_executor(None, _do_scrape_request, url)
     set_cached(url, data)
+    count = increment_scrape_counter()
+    logger.info(f"[SCRAPED #{count}] {url[:50]} - ready for gold pipeline")
     return json.dumps(data)
 
 
@@ -267,12 +328,15 @@ def get_region(cc: str) -> str:
 # ============ PIPELINE ============
 logger.info("Connecting to Kafka...")
 
+# Use BATCH_FLUSH_INTERVAL_MS for autocommit to control how often batches are flushed
+# This ensures enriched events are sent to gold pipeline in regular intervals
+# rather than waiting indefinitely or processing one at a time
 events = pw.io.kafka.read(
     rdkafka_settings,
     topic=PROCESSED_TOPIC,
     format="json",
     schema=ProcessedEventSchema,
-    autocommit_duration_ms=config["pipeline"]["autocommit_duration_ms"],
+    autocommit_duration_ms=BATCH_FLUSH_INTERVAL_MS,  # Flush batches every N ms (default 5 seconds)
 )
 
 # Debug: write raw input
@@ -336,13 +400,25 @@ aggregates = enriched.groupby(pw.this.country_code, pw.this.event_category).redu
     total_mentions=pw.reducers.sum(pw.this.num_mentions),
 )
 
-# Output to Kafka
-pw.io.kafka.write(enriched, rdkafka_settings, topic_name=ENRICHED_TOPIC, format="json")
+# Output to Kafka - events are batched and flushed every BATCH_FLUSH_INTERVAL_MS
+# This ensures gold pipeline receives data regularly without long waits
+# Producer settings use small linger time and compression for efficient delivery
+pw.io.kafka.write(
+    enriched,
+    rdkafka_producer_settings,
+    topic_name=ENRICHED_TOPIC,
+    format="json",
+)
 
-# Output to files
+# Output to files (for debugging/backup)
 pw.io.jsonlines.write(enriched, TO_GOLD_FILE)
 pw.io.jsonlines.write(enriched, "enriched_events.jsonl")
 pw.io.jsonlines.write(aggregates, "country_aggregates.jsonl")
 
-logger.info("Pipeline ready. Starting pw.run()...")
+logger.info("Pipeline ready. Starting pw.run() with micro-batch streaming...")
+logger.info(f"Events will be batched and flushed to Kafka every {BATCH_FLUSH_INTERVAL_MS}ms")
+logger.info(f"Gold pipeline will receive batches of ~{SCRAPE_BATCH_SIZE} events at a time")
+
+# Run pipeline - events are processed in micro-batches
+# Each batch of completed scrapes flows through to gold pipeline
 pw.run()

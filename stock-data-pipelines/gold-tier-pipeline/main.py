@@ -17,7 +17,7 @@ MODEL_PATH = "models/weights/best_stock_gru.pth"
 SCALER_PATH = "models/scalers/data_scaler.pkl"
 
 FEATURE_COLS = ['close', 'volume', 'macd', 'macd_signal', 'rsi_14',
-                'bb_width', 'z_score_ret20', 'sma_20', 'sma_60']
+                'bb_width', 'z_score_ret_20', 'sma_20', 'sma_60']
 
 SEQ_LENGTH = 60
 THRESHOLD = 0.55
