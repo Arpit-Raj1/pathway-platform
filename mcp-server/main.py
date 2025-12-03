@@ -142,7 +142,7 @@ class StockDataTool(McpServable):
         return input_from_client.join_left(single_row, id=pw.left.id).select(
             result=pw.right.result
         )
-
+    
     def get_news(self, input_from_client: pw.Table) -> pw.Table:
         """
         Return relevant news articles for a given ticker by querying the Pathway Vector Store.
@@ -292,13 +292,14 @@ class StockDataTool(McpServable):
 
         return input_from_client.select(
             result=call_web_search(pw.this.query, pw.this.k))
-   
+    
     def register_mcp(self, server: McpServer):
         server.tool(
             "get_olhc_and_prediction",
             request_handler=self.get_olhc_and_prediction,
             schema=RequestSchema,
         )
+        
         server.tool(
             "get_news",
             request_handler=self.get_news,
@@ -314,6 +315,7 @@ class StockDataTool(McpServable):
             request_handler=self.get_web,
             schema=WebRequestSchema,
         )
+        
     
 
 pathway_mcp_server = PathwayMcp(
