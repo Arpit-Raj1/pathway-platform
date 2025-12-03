@@ -202,3 +202,5 @@ stocks:
     symbol: SBILIFE
   - token: 5728513
     symbol: MAXHEALTH
+  - token: 256265
+    symbol: NIFTY50

@@ -9,6 +9,8 @@ networks:
     driver: bridge
   mcp-network:
     driver: bridge
+  observability-network:
+    driver: bridge
 
 x-common-service: &common-service
   build: firecrawl-webscraper/apps/api
@@ -57,8 +59,11 @@ services:
     container_name: kafka
     networks:
       - kafka-network
+      - observability-network
     volumes:
     - ./docker/kafka-entrypoint.sh:/docker/kafka-entrypoint.sh:ro
+    - ./jmx/jmx_prometheus_javaagent.jar:/opt/jmx_exporter/jmx.jar
+    - ./jmx/kafka.yml:/opt/jmx_exporter/kafka.yml
     #entrypoint: ["/usr/bin/kafka-topics","--bootstrap-server", "kafka:9092", "--delete", "--topic", "*"] # delete old topics data
     entrypoint: ["/bin/bash", "/docker/kafka-entrypoint.sh"]
     environment:
@@ -66,7 +71,7 @@ services:
       KAFKA_PROCESS_ROLES: 'broker,controller'
       KAFKA_CONTROLLER_QUORUM_VOTERS: '1@kafka:9093'
       KAFKA_LISTENERS: 'PLAINTEXT://kafka:9092,CONTROLLER://kafka:9093,PLAINTEXT_HOST://0.0.0.0:29092'
-      #KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://10.28.3.77:9092,PLAINTEXT_HOST://localhost:29092'
+      # KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://10.77.149.33:9092,PLAINTEXT_HOST://localhost:29092'
       KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092' #Uncomment for using kafka host in docker network
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT'
       KAFKA_INTER_BROKER_LISTENER_NAME: 'PLAINTEXT'
@@ -77,6 +82,8 @@ services:
       KAFKA_OFFSETS_TOPIC_NUM_PARTITIONS: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      # KAFKA_JMX_PORT: 9999
+      # KAFKA_OPTS: "-javaagent:/opt/jmx_exporter/jmx.jar=9711:/opt/jmx_exporter/kafka.yml"
       CLUSTER_ID: 'MkU3OEVBNTcwNTJENDM2Qk'
     ports:
       - "9092:9092"
@@ -88,6 +95,43 @@ services:
       retries: 10
       start_period: 30s
 
+  kafka-exporter:
+    image: danielqsj/kafka-exporter
+    container_name: kafka-exporter
+    ports:
+      - "9308:9308"
+    environment:
+      KAFKA_URIS: kafka:9092
+      LOG_LEVEL: info
+    depends_on:
+      - kafka
+    networks:
+      - observability-network
+
+
+  prometheus:
+    image: prom/prometheus
+    depends_on:
+      - kafka
+      - kafka-exporter
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+    networks:
+      - observability-network
+
+  grafana:
+    image: grafana/grafana
+    depends_on:
+      - prometheus
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    networks:
+      - observability-network
+
   kafbat-ui:
      container_name: kafbat-ui
      image: ghcr.io/kafbat/kafka-ui:latest
@@ -97,6 +141,7 @@ services:
       - kafka
      networks:
       - kafka-network
+      - observability-network
      environment:
       KAFKA_CLUSTERS_0_NAME: local
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
@@ -147,20 +192,8 @@ services:
     ports:
       - "8123:8123"
   
-  #kite-stream-service:
-  #  build: ./stock-data-pipelines/kite-stream-service/
-  #  networks:
-  #    - kafka-network
-  #  depends_on:
-  #    kafka:
-  #      condition: service_healthy
-  #  environment:
-  #    KAFKA_BROKER: kafka:9092
-  #    KITE_API_KEY: ${KITE_API_KEY}
-  #    KITE_ACCESS_TOKEN: ${KITE_ACCESS_TOKEN}
-
-  replay-stream-service:
-   build: ./stock-data-pipelines/replay-stream-service/
+  kite-stream-service:
+   build: ./stock-data-pipelines/kite-stream-service/
    networks:
      - kafka-network
    depends_on:
@@ -168,6 +201,18 @@ services:
        condition: service_healthy
    environment:
      KAFKA_BROKER: kafka:9092
+     KITE_API_KEY: ${KITE_API_KEY}
+     KITE_ACCESS_TOKEN: ${KITE_ACCESS_TOKEN}
+
+  # replay-stream-service:
+  #  build: ./stock-data-pipelines/replay-stream-service/
+  #  networks:
+  #    - kafka-network
+  #  depends_on:
+  #    kafka:
+  #      condition: service_healthy
+  #  environment:
+  #    KAFKA_BROKER: kafka:9092
 
   stock-bronze-tier-pipeline:
    build: ./stock-data-pipelines/bronze-tier-pipeline/

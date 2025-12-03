@@ -42,7 +42,7 @@ def on_ticks(ws, ticks):
             "high": tick['ohlc']['high'],
             "low": tick['ohlc']['low'],
             "close": tick['ohlc']['close'],
-            "volume": tick['volume_traded'],
+            "volume": tick['volume_traded'] if stock_map[tick['instrument_token']] != "NIFTY50" else 0,
             "timestamp_ms": round(time.time()*1000)#TODO: fix this
         }
         producer.send(config['kafka']['stocks_topic'], value=trade)
