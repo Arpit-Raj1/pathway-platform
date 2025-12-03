@@ -5,7 +5,10 @@ from werkzeug.exceptions import BadRequest, InternalServerError
 from models.definitions.gru import OptimizedStockGRU
 from simulation import run_strategy_simulation
 
+from flask_cors import CORS
+
 app = Flask(__name__)
+CORS(app)  # This enables CORS for all origins, methods, and headers by default
 
 DEFAULT_CONFIG = {
     'MODEL_PATH': 'models/weights/best_stock_gru.pth',
