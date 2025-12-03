@@ -250,8 +250,6 @@ services:
     KAFKA_BROKER: kafka:9092
     NVIDIA_VISIBLE_DEVICES: all
     NVIDIA_DRIVER_CAPABILITIES: compute,utility
-<<<<<<< Updated upstream
-=======
   #  deploy:
   #    resources:
   #      reservations:
@@ -259,7 +257,6 @@ services:
   #          - driver: nvidia
   #            count: 1          
   #            capabilities: [gpu]
->>>>>>> Stashed changes
 
   #  deploy:
   #    resources:
@@ -406,7 +403,6 @@ services:
       start_period: 60s
   
   playwright-service:
-<<<<<<< Updated upstream
     build: firecrawl-webscraper/apps/playwright-service-ts
     environment:
       PORT: 3001
@@ -416,17 +412,6 @@ services:
       BLOCK_MEDIA: ${BLOCK_MEDIA}
     networks:
       - backend
-=======
-     build: firecrawl-webscraper/apps/playwright-service-ts
-     environment:
-       PORT: 3000
-       PROXY_SERVER: ${PROXY_SERVER}
-       PROXY_USERNAME: ${PROXY_USERNAME}
-       PROXY_PASSWORD: ${PROXY_PASSWORD}
-       BLOCK_MEDIA: ${BLOCK_MEDIA}
-     networks:
-       - backend
->>>>>>> Stashed changes
   
   firecrawl-api:
     <<: *common-service
@@ -524,7 +509,7 @@ services:
   gold-layer:
         build:
           context: ./social-media-web-scrapping
-          dockerfile: Dockerfile.base
+          dockerfile: Dockerfile.gold
         container_name: gold-layer-aggregator
         networks:
             - kafka-network

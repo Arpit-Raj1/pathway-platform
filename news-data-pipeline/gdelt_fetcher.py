@@ -253,7 +253,7 @@ class GDELTFetcher:
                 published += 1
 
                 # Periodically flush
-                if published % 1000 == 0:
+                if published % 200 == 0:
                     self.producer.flush()
                     logger.info(f"Published {published} events so far...")
                     # return published
