@@ -1,90 +1,74 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>WebSocket Chat Client</title>
+    <meta charset="UTF-8">
+    <title>Chat WebSocket Client</title>
     <style>
-        body { font-family: Arial; margin: 20px; }
-        #messages {
-            border: 1px solid #ccc;
-            height: 300px;
-            padding: 10px;
-            overflow-y: scroll;
-            margin-bottom: 10px;
-        }
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        #chat { border: 1px solid #ccc; padding: 10px; height: 300px; overflow-y: scroll; margin-bottom: 10px; }
+        #query { width: 70%; }
+        button { padding: 5px 10px; }
     </style>
 </head>
 <body>
 
-<h2>WebSocket Chat Client</h2>
+<h2>WebSocket Chat</h2>
+<div id="chat"></div>
 
-<div>
-    <label>Token:</label>
-    <input id="token" value="test-token"><br><br>
-
-    <label>User ID:</label>
-    <input id="userid" value="user123"><br><br>
-
-    <label>First Query:</label>
-    <input id="firstQuery" value="Hello"><br><br>
-
-    <button id="connectBtn">Connect</button>
-</div>
-
-<hr>
-
-<div id="messages"></div>
-
-<input id="msgInput" placeholder="Type message..." style="width: 70%;">
-<button id="sendBtn">Send</button>
+<input type="text" id="query" placeholder="Type your message..." />
+<button onclick="sendMessage()">Send</button>
 
 <script>
-    let socket = null;
+    // Replace these with actual values
+    const userid = "USER_ID_HERE";
+    const token = "SESSION_TOKEN_HERE";
 
-    function appendMessage(role, text) {
-        const messages = document.getElementById("messages");
-        messages.innerHTML += `<p><strong>${role}:</strong> ${text}</p>`;
-        messages.scrollTop = messages.scrollHeight;
+    const chatDiv = document.getElementById('chat');
+    const queryInput = document.getElementById('query');
+
+    const ws = new WebSocket("ws://localhost:8000/ws"); // Adjust port if needed
+
+    ws.onopen = () => {
+        logMessage("System", "Connected to server");
+        // Send initial handshake
+        const handshake = { userid: userid, token: token, query: "" };
+        ws.send(JSON.stringify(handshake));
+    };
+
+    ws.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        if(data.response) {
+            logMessage("AI", data.response);
+        } else if(data.error) {
+            logMessage("Error", data.error);
+        }
+    };
+
+    ws.onclose = (event) => {
+        logMessage("System", `Disconnected: code ${event.code}`);
+    };
+
+    ws.onerror = (err) => {
+        console.error("WebSocket error:", err);
+    };
+
+    function sendMessage() {
+        const query = queryInput.value.trim();
+        if(query === "") return;
+        logMessage("You", query);
+
+        const message = { userid: userid, token: token, query: query };
+        ws.send(JSON.stringify(message));
+        queryInput.value = "";
     }
 
-    document.getElementById("connectBtn").onclick = () => {
-        socket = new WebSocket("ws://localhost:8000/ws");
-
-        socket.onopen = () => {
-            appendMessage("System", "Connected to server");
-
-            const handshake = {
-                token: document.getElementById("token").value,
-                userid: document.getElementById("userid").value,
-                query: document.getElementById("firstQuery").value
-            };
-
-            socket.send(JSON.stringify(handshake));
-        };
-
-        socket.onmessage = (event) => {
-            const data = JSON.parse(event.data);
-            appendMessage("AI", data.response);
-        };
-
-        socket.onclose = () => {
-            appendMessage("System", "Connection closed");
-        };
-
-        socket.onerror = (err) => {
-            appendMessage("System", "Error: " + err);
-        };
-    };
-
-    document.getElementById("sendBtn").onclick = () => {
-        const msg = document.getElementById("msgInput").value;
-        if (!socket || socket.readyState !== WebSocket.OPEN) {
-            alert("WebSocket is not connected.");
-            return;
-        }
-        appendMessage("You", msg);
-        socket.send(msg);
-        document.getElementById("msgInput").value = "";
-    };
+    function logMessage(sender, text) {
+        const p = document.createElement("p");
+        p.innerHTML = `<b>${sender}:</b> ${text}`;
+        chatDiv.appendChild(p);
+        chatDiv.scrollTop = chatDiv.scrollHeight;
+    }
 </script>
+
 </body>
 </html>

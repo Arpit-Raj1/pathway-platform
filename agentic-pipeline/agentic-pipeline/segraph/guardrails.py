@@ -56,23 +56,14 @@ def input_guardrail(query:str)->bool:
                     
 def output_guardrail(response:str)->str:
     output_guardrail_prompt =   f"""
-                                You are an output-guardrail and response-structuring layer for a company-research assistant.
+                                You are an output-guardrail and response-structuring layer for a fiancial assistant.
                                 Your job is to take the model's raw output and rewrite it into a clean, consistent, structured format.
                                 You may reorganize, clarify, condense, or expand slightly for readability, and you may include financial advice or recommendations.
                                 You must not invent factual information.
 
-                                You must format the final answer using the following sections **if the information is available**:
-
-                                1. Overview
-                                2. Key Metrics (if available)
-                                3. Business Model
-                                4. Recent Performance
-                                5. Competitive Landscape
-                                6. Risks
-                                7. Opportunities
-                                8. Summary
-
                                 Rules:
+                                - Try to write in a paragrah format whenever possible.
+                                - Be friendly and professional in tone.
                                 - You may include financial advice or analysis.
                                 - Do not output anything outside this structure.
                                 - If a field lacks information, **omit it entirely**.
@@ -82,7 +73,6 @@ def output_guardrail(response:str)->str:
                                 ---
                                 {response}
                                 ---
-                                Now produce the structured company research summary.
                                 """
     
     response = model.invoke([AIMessage(content=output_guardrail_prompt)])

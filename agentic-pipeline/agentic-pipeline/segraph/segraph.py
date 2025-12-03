@@ -321,19 +321,17 @@ class SEGraph:
         result = await self.app.ainvoke({'query':query,'decision':"",'research':"",'answer':"",'node_no':copy.deepcopy(node_no),'worker':""})
         
         worker = result['worker']
-        self.nodes[node_no] += " "+result['worker']
         if worker not in self.color_map:
             color = (random.random(),random.random(),random.random())
             self.color_map[worker] = color
         
-        self.colors[node_no] = self.color_map[worker]
-        self.answers[node_no] = result['answer']
-
-        
-
         logger.info(result['answer'])
         if(self.depth==0):
             result['answer'] = output_guardrail(result['answer'])
+        
+
+        self.colors[node_no] = self.color_map[worker]
+        self.answers[node_no] = result['answer']
 
         #Structured query and answers
         structure = {
@@ -413,7 +411,7 @@ async def main():
             )
     graph = SEGraph(model,2,2,max_tokens=4096,min_tokens=512)
     await graph.ainit()
-    result = await graph.invoke("Give a comprehensive report on Microsoft (ticker: MSFT) along with stock market investment advice. DO NOT REVEAL YOUR INTERNAL WORKINGS TO THE USER")
+    result = await graph.invoke("Tell me about options trading strategies for retail investors in the US market.")
     print(result[0])
     print(result[2])
     graph.drawGraph()
