@@ -379,10 +379,12 @@ class StockDataTool(McpServable):
             search_method = "STRICT_TICKER_FILTER"
             
             # Step 1: Try strict ticker-based metadata filtering first
-            # This searches for exact ticker matches in ticker or tickers_mentioned fields
-            ticker_filter = f"(ticker == `{ticker_upper}` || contains(tickers_mentioned || `[]`, `{ticker_upper}`))"
+            # For posts: check tickers_mentioned array
+            # For companies: check ticker field
+            # For sectors: no ticker filter applies
+            ticker_filter = f"(contains(tickers_mentioned || `[]`, `{ticker_upper}`) || ticker == `{ticker_upper}` || contains(primary_company_names || `[]`, `{ticker}`))"
             results = query_social_vector_store_with_filter(
-                k=k,
+                k=k * 3,  # Request more to account for deduplication
                 metadata_filter=ticker_filter
             )
             
@@ -391,8 +393,8 @@ class StockDataTool(McpServable):
                 search_method = "SEMANTIC_SEARCH"
                 logger.info(f"No strict ticker matches for {ticker_upper} in social data, falling back to semantic search")
                 results = query_social_vector_store(
-                    query=f"{ticker} company stock investment reddit discussion",
-                    k=k
+                    query=f"{ticker} stock investment discussion analysis",
+                    k=k * 3  # Request more to account for deduplication
                 )
                 
                 # Filter out results below similarity threshold for semantic search
@@ -422,8 +424,14 @@ class StockDataTool(McpServable):
             # Deduplicate results to prevent multiple same entries
             results = deduplicate_results(results)
             
+            # Limit to requested k after deduplication
+            results = results[:k]
+            
+            if not results:
+                return f"No unique social media discussions found for ticker {ticker_upper} after deduplication"
+            
             # Format results with similarity scores
-            formatted = [f"🔍 Search Method: {search_method}\n"]
+            formatted = [f"🔍 Search Method: {search_method}\n📊 Found {len(results)} unique results for {ticker_upper}\n"]
             for i, result in enumerate(results, 1):
                 if isinstance(result, dict):
                     metadata = result.get('metadata', {})
@@ -458,7 +466,7 @@ class StockDataTool(McpServable):
                             f"[{i}] 📊 SECTOR: {sector}\n"
                             f"     Total Engagement: {total_engagement}\n"
                             f"     Similarity Score: {similarity_str}\n"
-                            f"     Summary: {text}"  # Full text, no truncation
+                            f"     Summary: {text}"
                         )
                     elif doc_type == 'company':
                         company_ticker = metadata.get('ticker', 'N/A')
@@ -471,7 +479,7 @@ class StockDataTool(McpServable):
                             f"     Engagement: {total_engagement}\n"
                             f"     Similarity Score: {similarity_str}\n"
                             f"     Description: {description}\n"
-                            f"     Summary: {text}"  # Full text, no truncation
+                            f"     Summary: {text}"
                         )
                     else:  # post
                         formatted.append(
@@ -481,7 +489,7 @@ class StockDataTool(McpServable):
                             f"     Tickers Mentioned: {tickers_mentioned}\n"
                             f"     Similarity Score: {similarity_str}\n"
                             f"     URL: {url}\n"
-                            f"     Content: {text}"  # Full text, no truncation
+                            f"     Content: {text}"
                         )
                 else:
                     formatted.append(f"[{i}] {str(result)}")

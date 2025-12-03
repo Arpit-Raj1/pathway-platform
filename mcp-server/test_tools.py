@@ -21,7 +21,7 @@ async def main():
         # 2) Test get_social
         res_social = await client.call_tool(
             name="get_social",
-            arguments={"ticker": "Reliance", "k": 2},
+            arguments={"ticker": "Reliance", "k": 3},
         )
         print("\n=== get_social ===")
         print(res_social)

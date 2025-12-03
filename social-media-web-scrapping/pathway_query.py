@@ -268,13 +268,18 @@ class PathwayQueryClient:
         results = []
         search_method = "SEMANTIC_SEARCH"
         
+        # Request more results to account for deduplication
+        request_limit = limit * 3 if deduplicate else limit
+        
         # Step 1: Try strict ticker-based metadata filtering first
         if ticker:
             ticker_upper = ticker.upper()
             search_method = "STRICT_TICKER_FILTER"
             
             # Build filter for ticker in various fields
-            ticker_filter = f"(ticker == `{ticker_upper}` || contains(tickers_mentioned || `[]`, `{ticker_upper}`))"
+            # For posts: tickers_mentioned array and primary_company_names
+            # For companies: ticker field
+            ticker_filter = f"(ticker == `{ticker_upper}` || contains(tickers_mentioned || `[]`, `{ticker_upper}`) || contains(primary_company_names || `[]`, `{ticker}`))"
             
             # Add other filters
             filters = [ticker_filter]
@@ -291,7 +296,7 @@ class PathwayQueryClient:
             
             metadata_filter = " && ".join(filters)
             
-            results = self.retrieve_with_filter_only(k=limit, metadata_filter=metadata_filter)
+            results = self.retrieve_with_filter_only(k=request_limit, metadata_filter=metadata_filter)
         
         # Step 2: If no ticker filter or no strict results, fall back to semantic search
         if not results:
@@ -304,9 +309,6 @@ class PathwayQueryClient:
                 filters.append(f"sector == '{sector}'")
             if company_id:
                 filters.append(f"company_id == '{company_id}'")
-            if ticker:
-                # Check in ticker field or tickers_mentioned array
-                filters.append(f"(ticker == '{ticker.upper()}' || contains(tickers_mentioned || `[]`, '{ticker.upper()}'))")
             if subreddit:
                 filters.append(f"subreddit == '{subreddit}'")
             if min_score is not None:
@@ -314,7 +316,7 @@ class PathwayQueryClient:
             
             metadata_filter = " && ".join(filters) if filters else None
             
-            results = self.retrieve(query=query, k=limit, metadata_filter=metadata_filter)
+            results = self.retrieve(query=query, k=request_limit, metadata_filter=metadata_filter)
             
             # Apply similarity threshold filtering for semantic search
             if apply_similarity_threshold and results:
@@ -336,6 +338,9 @@ class PathwayQueryClient:
         # Deduplicate results
         if deduplicate:
             results = self._deduplicate_results(results)
+        
+        # Apply limit after deduplication
+        results = results[:limit]
         
         formatted_results = [self._format_result(r) for r in results]
         
