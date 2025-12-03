@@ -321,7 +321,6 @@ class SEGraph:
         result = await self.app.ainvoke({'query':query,'decision':"",'research':"",'answer':"",'node_no':copy.deepcopy(node_no),'worker':""})
         
         worker = result['worker']
-        self.nodes[node_no] += " "+result['worker']
         if worker not in self.color_map:
             color = (random.random(),random.random(),random.random())
             self.color_map[worker] = color
