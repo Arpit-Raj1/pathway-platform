@@ -76,13 +76,16 @@ if __name__ == "__main__":
             print(entry['title'],hour_diff)
             if(hour_diff>UPDATE_TIME):#Once every 3 hours 
                 topic = entry['title']
+                '''
                 if(topic not in processed or processed[topic]==False):                    
                     t = threading.Thread(target=background_update_wrapper,args=(col,topic,processed,model,lock))
                     threads.append(t)
+                '''
+                background_update_wrapper(col,topic,processed,model,lock)
         #Start each thread (For parallel processing)
-        for t in threads:
-            t.start()
+        #for t in threads:
+        #    t.start()
         #NO join because we dont wait for threads to end
-        time.sleep(60)
+        time.sleep(1)
 
 
