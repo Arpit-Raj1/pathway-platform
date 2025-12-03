@@ -79,7 +79,7 @@ Design goals:
 - Writes enriched messages to `enriched_gdelt_events` Kafka topic
 
 ### Gold Pipeline (`pathway_vector_pipeline.py`)
-- Reads `enriched_gdelt_events`, generates 384-dim embeddings using `all-MiniLM-L6-v2`
+- Reads `enriched_gdelt_events`, generates 768-dim embeddings using `sentence-transformers/all-MiniLM-L6-v2`
 - Serves a REST API via Pathway VectorStoreServer for semantic search and RAG
 
 ---
@@ -101,11 +101,11 @@ Gold (Pathway VectorStore): Each document contains embeddings and metadata with 
 Config (in `config.yaml`):
 ```yaml
 pathway:
-  host: "0.0.0.0"
-  port: 8765
-  embedding_model: "all-MiniLM-L6-v2"
-  cache_dir: "./Cache"
-  vector_size: 384
+     host: "0.0.0.0"
+     port: 8765
+     embedding_model: "sentence-transformers/all-MiniLM-L6-v2"
+     cache_dir: "./Cache"
+     vector_size: 768
 ```
 
 ### REST API Endpoints

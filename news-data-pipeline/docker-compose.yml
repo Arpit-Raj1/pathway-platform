@@ -136,7 +136,7 @@ services:
             KAFKA_GROUP_ID: gdelt-gold-group
             VECTOR_STORE_HOST: 0.0.0.0
             VECTOR_STORE_PORT: 8765
-            EMBEDDING_MODEL: all-MiniLM-L6-v2
+            EMBEDDING_MODEL: sentence-transformers/all-MiniLM-L6-v2
             # IMPORTANT: Use separate directory for vector store persistence
             # Do NOT use /data/cache as that contains scrape cache files  
             VECTOR_STORE_CACHE_DIR: /data/vector_cache
