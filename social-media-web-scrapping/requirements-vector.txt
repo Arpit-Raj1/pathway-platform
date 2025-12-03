@@ -17,7 +17,6 @@ pathway>=0.27.0
 # Scheduling
 schedule==1.2.2
 
-# Embeddings for Pathway VectorStoreServer
+# Embeddings for Pathway VectorStoreServer and semantic matching
 sentence-transformers>=2.2.0
-
-RapidFuzz==3.14.3
+numpy>=1.24.0

@@ -509,7 +509,7 @@ services:
   gold-layer:
         build:
           context: ./social-media-web-scrapping
-          dockerfile: Dockerfile.base
+          dockerfile: Dockerfile.gold
         container_name: gold-layer-aggregator
         networks:
             - kafka-network
