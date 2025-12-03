@@ -9,10 +9,11 @@ Uses a hybrid approach:
 
 import json
 import re
-from typing import List, Dict, Set, Tuple, Optional
+from typing import List, Dict, Set, Optional, Tuple
 from dataclasses import dataclass, field
-from rapidfuzz import fuzz, process
 import logging
+import numpy as np
+from sentence_transformers import SentenceTransformer
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +26,7 @@ class CompanyMatch:
     ticker: str
     sector: str
     market: str
-    match_type: str  # 'exact', 'alias', 'fuzzy', 'sector_related'
+    match_type: str  # 'exact', 'alias', 'semantic', 'sector_related'
     confidence: float  # 0.0 to 1.0
     matched_text: str  # The text that triggered the match
 
@@ -62,20 +63,29 @@ class CompanyTagger:
     """
     
     def __init__(
-        self, 
+        self,
         companies_file: str = 'companies_data.json',
-        fuzzy_threshold: float = 85.0,
-        min_term_length: int = 3
+        min_term_length: int = 3,
+        embedding_model: str = 'sentence-transformers/all-MiniLM-L6-v2',
+        semantic_threshold: float = 0.45,
+        semantic_top_k: int = 5,
     ):
-        self.fuzzy_threshold = fuzzy_threshold
         self.min_term_length = min_term_length
+        self.embedding_model_name = embedding_model
+        self.semantic_threshold = semantic_threshold
+        self.semantic_top_k = semantic_top_k
         self.companies: Dict[str, CompanyData] = {}
         self.sector_to_companies: Dict[str, List[str]] = {}
         self.alias_to_company: Dict[str, str] = {}  # lowercase alias -> company_id
-        self.all_aliases: List[str] = []  # For fuzzy matching
+        self.company_index: Dict[str, int] = {}
+        self.company_embedding_ids: List[str] = []
+        self.company_embedding_matrix: Optional[np.ndarray] = None
+        self.sector_embeddings: Dict[str, np.ndarray] = {}
+        self._embedder: Optional[SentenceTransformer] = None
         
         self._load_companies(companies_file)
         self._build_indices()
+        self._build_company_embeddings()
     
     def _load_companies(self, filepath: str):
         """Load companies from JSON file"""
@@ -113,9 +123,136 @@ class CompanyTagger:
             for term in company.all_searchable_terms:
                 if len(term) >= self.min_term_length:
                     self.alias_to_company[term] = company_id
-                    self.all_aliases.append(term)
         
-        logger.info(f"Built indices: {len(self.sector_to_companies)} sectors, {len(self.alias_to_company)} aliases")
+        logger.info(
+            "Built indices: %s sectors, %s aliases",
+            len(self.sector_to_companies),
+            len(self.alias_to_company),
+        )
+
+    def _load_embedder(self) -> SentenceTransformer:
+        if self._embedder is None:
+            logger.info("Loading company tagging embedder: %s", self.embedding_model_name)
+            self._embedder = SentenceTransformer(self.embedding_model_name)
+        return self._embedder
+
+    def _company_to_text(self, company: CompanyData) -> str:
+        alias_text = " ".join(company.aliases)
+        return f"{company.name} ({company.ticker}) sector {company.sector}. {company.description} {alias_text}".strip()
+
+    def _build_company_embeddings(self):
+        """Pre-compute embeddings for every company for semantic retrieval."""
+        embedder = self._load_embedder()
+        embeddings = []
+        self.company_embedding_ids = []
+        self.company_index = {}
+        for company_id, company in self.companies.items():
+            text = self._company_to_text(company)
+            vector = embedder.encode(text, normalize_embeddings=True)
+            embeddings.append(vector)
+            self.company_embedding_ids.append(company_id)
+            self.company_index[company_id] = len(self.company_embedding_ids) - 1
+        if embeddings:
+            self.company_embedding_matrix = np.vstack(embeddings)
+            self._build_sector_embeddings()
+            logger.info(
+                "Prepared semantic embeddings for %s companies (dim=%s)",
+                len(self.company_embedding_ids),
+                self.company_embedding_matrix.shape[1],
+            )
+        else:
+            self.company_embedding_matrix = None
+            logger.warning("No company embeddings were generated")
+
+    def _build_sector_embeddings(self):
+        self.sector_embeddings = {}
+        if self.company_embedding_matrix is None:
+            return
+        for sector, company_ids in self.sector_to_companies.items():
+            indices = [self.company_index[cid] for cid in company_ids if cid in self.company_index]
+            if not indices:
+                continue
+            sector_vec = np.mean(self.company_embedding_matrix[indices], axis=0)
+            norm = np.linalg.norm(sector_vec)
+            if norm == 0:
+                continue
+            self.sector_embeddings[sector] = sector_vec / norm
+
+    def _encode_text(self, text: str):
+        """Encode a single text to a normalized embedding vector."""
+        if not text or not text.strip():
+            return None
+        embedder = self._load_embedder()
+        vector = embedder.encode(text.strip(), normalize_embeddings=True)
+        return np.asarray(vector)
+
+    def _encode_texts_batch(self, texts: List[str]) -> List:
+        """Batch encode multiple texts at once for efficiency."""
+        if not texts:
+            return []
+        
+        # Track which indices have valid text
+        valid_pairs: List[Tuple[int, str]] = []
+        for idx, text in enumerate(texts):
+            if text and text.strip():
+                valid_pairs.append((idx, text.strip()))
+        
+        results: List = [None] * len(texts)
+        
+        if not valid_pairs:
+            return results
+        
+        embedder = self._load_embedder()
+        valid_texts = [t for _, t in valid_pairs]
+        
+        # Batch encode all valid texts at once
+        vectors = embedder.encode(valid_texts, normalize_embeddings=True, batch_size=64)
+        
+        for i, (orig_idx, _) in enumerate(valid_pairs):
+            results[orig_idx] = np.asarray(vectors[i])
+        
+        return results
+
+    def _find_semantic_matches(
+        self,
+        text: str,
+        exclude_ids: Set[str],
+    ) -> List[CompanyMatch]:
+        """Use BERT embeddings to find the closest companies semantically."""
+        if self.company_embedding_matrix is None:
+            return []
+        vector = self._encode_text(text)
+        if vector is None:
+            return []
+        similarities = self.company_embedding_matrix @ vector
+        top_k = min(self.semantic_top_k, len(similarities))
+        if top_k <= 0:
+            return []
+        top_indices = np.argpartition(-similarities, top_k - 1)[:top_k]
+        sorted_indices = sorted(top_indices, key=lambda idx: similarities[idx], reverse=True)
+        matches: List[CompanyMatch] = []
+        for idx in sorted_indices:
+            similarity = float(similarities[idx])
+            if similarity < self.semantic_threshold:
+                continue
+            company_id = self.company_embedding_ids[idx]
+            if company_id in exclude_ids:
+                continue
+            company = self.companies[company_id]
+            confidence = (min(max(similarity, -1.0), 1.0) + 1.0) / 2.0
+            matches.append(
+                CompanyMatch(
+                    company_id=company_id,
+                    company_name=company.name,
+                    ticker=company.ticker,
+                    sector=company.sector,
+                    market=company.market,
+                    match_type='semantic',
+                    confidence=confidence,
+                    matched_text='semantic_similarity',
+                )
+            )
+        return matches
     
     def _find_exact_matches(self, text: str) -> List[CompanyMatch]:
         """Find exact matches of company names/aliases in text"""
@@ -141,69 +278,6 @@ class CompanyTagger:
                 ))
         
         return matches
-    
-    def _find_fuzzy_matches(
-        self, 
-        text: str, 
-        exclude_ids: Set[str]
-    ) -> List[CompanyMatch]:
-        """Find fuzzy matches for potential company mentions"""
-        matches = []
-        
-        # Extract potential company name candidates (capitalized words, 2-4 word phrases)
-        # This helps avoid matching random words
-        candidates = self._extract_candidates(text)
-        
-        for candidate in candidates:
-            if len(candidate) < self.min_term_length:
-                continue
-                
-            # Find best fuzzy match
-            result = process.extractOne(
-                candidate.lower(),
-                self.all_aliases,
-                scorer=fuzz.ratio
-            )
-            
-            if result and result[1] >= self.fuzzy_threshold:
-                matched_alias, score, _ = result
-                company_id = self.alias_to_company[matched_alias]
-                
-                if company_id not in exclude_ids:
-                    company = self.companies[company_id]
-                    matches.append(CompanyMatch(
-                        company_id=company_id,
-                        company_name=company.name,
-                        ticker=company.ticker,
-                        sector=company.sector,
-                        market=company.market,
-                        match_type='fuzzy',
-                        confidence=score / 100.0,
-                        matched_text=candidate
-                    ))
-        
-        return matches
-    
-    def _extract_candidates(self, text: str) -> List[str]:
-        """Extract potential company name candidates from text"""
-        candidates = []
-        
-        # Single capitalized words (potential tickers or short names)
-        single_caps = re.findall(r'\b[A-Z]{2,6}\b', text)
-        candidates.extend(single_caps)
-        
-        # Capitalized phrases (2-4 words)
-        cap_phrases = re.findall(r'\b(?:[A-Z][a-z]+\s+){1,3}[A-Z][a-z]+\b', text)
-        candidates.extend(cap_phrases)
-        
-        # Known patterns like "XYZ Ltd", "ABC Inc", "DEF Corporation"
-        corp_patterns = re.findall(
-            r'\b[A-Z][a-zA-Z]+(?:\s+[A-Z][a-zA-Z]+)*\s+(?:Ltd|Inc|Corp|Corporation|Limited|Technologies|Bank|Motors)\b',
-            text
-        )
-        candidates.extend(corp_patterns)
-        
-        return list(set(candidates))
     
     def _find_sector_related(
         self, 
@@ -263,10 +337,10 @@ class CompanyTagger:
                 matched_ids.add(match.company_id)
                 matched_sectors.add(match.sector)
         
-        # 2. Fuzzy matches
+        # 2. Semantic/BERT matches
         if include_fuzzy:
-            fuzzy_matches = self._find_fuzzy_matches(full_text, matched_ids)
-            for match in fuzzy_matches:
+            semantic_matches = self._find_semantic_matches(full_text, matched_ids)
+            for match in semantic_matches:
                 if match.company_id not in matched_ids:
                     all_matches.append(match)
                     matched_ids.add(match.company_id)
@@ -279,6 +353,116 @@ class CompanyTagger:
         
         # Build result
         return self._build_result(all_matches)
+
+    def tag_articles_batch(
+        self,
+        articles: List[Tuple[str, str]],  # List of (title, content) pairs
+        include_sector_related: bool = True,
+        include_fuzzy: bool = True,
+    ) -> List[Dict]:
+        """
+        Batch tag multiple articles at once for efficiency.
+        Uses batch encoding for semantic matching.
+        
+        Args:
+            articles: List of (title, content) tuples
+            include_sector_related: Include companies from same sector
+            include_fuzzy: Include fuzzy matches using embeddings
+            
+        Returns:
+            List of tag dictionaries, one per article
+        """
+        if not articles:
+            return []
+        
+        batch_size = len(articles)
+        logger.debug(f"Batch tagging {batch_size} articles")
+        
+        # Prepare full texts for all articles
+        full_texts = [f"{title or ''} {content or ''}" for title, content in articles]
+        
+        # Batch encode all texts at once for semantic matching
+        if include_fuzzy and self.company_embedding_matrix is not None:
+            text_vectors = self._encode_texts_batch(full_texts)
+        else:
+            text_vectors = [None] * batch_size
+        
+        results = []
+        for idx, (title, content) in enumerate(articles):
+            full_text = full_texts[idx]
+            all_matches: List[CompanyMatch] = []
+            matched_ids: Set[str] = set()
+            matched_sectors: Set[str] = set()
+            
+            # 1. Exact matches (highest priority)
+            exact_matches = self._find_exact_matches(full_text)
+            for match in exact_matches:
+                if match.company_id not in matched_ids:
+                    all_matches.append(match)
+                    matched_ids.add(match.company_id)
+                    matched_sectors.add(match.sector)
+            
+            # 2. Semantic/BERT matches using pre-computed vector
+            if include_fuzzy and text_vectors[idx] is not None:
+                semantic_matches = self._find_semantic_matches_with_vector(
+                    text_vectors[idx], matched_ids
+                )
+                for match in semantic_matches:
+                    if match.company_id not in matched_ids:
+                        all_matches.append(match)
+                        matched_ids.add(match.company_id)
+                        matched_sectors.add(match.sector)
+            
+            # 3. Sector-related companies
+            if include_sector_related and matched_sectors:
+                sector_matches = self._find_sector_related(matched_sectors, matched_ids)
+                all_matches.extend(sector_matches)
+            
+            results.append(self._build_result(all_matches))
+        
+        logger.debug(f"Batch tagging completed for {batch_size} articles")
+        return results
+
+    def _find_semantic_matches_with_vector(
+        self,
+        vector,  # Pre-computed embedding vector
+        exclude_ids: Set[str],
+    ) -> List[CompanyMatch]:
+        """Find semantic matches using a pre-computed vector."""
+        if self.company_embedding_matrix is None or vector is None:
+            return []
+        
+        similarities = self.company_embedding_matrix @ vector
+        top_k = min(self.semantic_top_k, len(similarities))
+        if top_k <= 0:
+            return []
+        
+        top_indices = np.argpartition(-similarities, top_k - 1)[:top_k]
+        sorted_indices = sorted(top_indices, key=lambda idx: similarities[idx], reverse=True)
+        
+        matches: List[CompanyMatch] = []
+        for idx in sorted_indices:
+            similarity = float(similarities[idx])
+            if similarity < self.semantic_threshold:
+                continue
+            company_id = self.company_embedding_ids[idx]
+            if company_id in exclude_ids:
+                continue
+            company = self.companies[company_id]
+            confidence = (min(max(similarity, -1.0), 1.0) + 1.0) / 2.0
+            matches.append(
+                CompanyMatch(
+                    company_id=company_id,
+                    company_name=company.name,
+                    ticker=company.ticker,
+                    sector=company.sector,
+                    market=company.market,
+                    match_type='semantic',
+                    confidence=confidence,
+                    matched_text='semantic_similarity',
+                )
+            )
+        return matches
     
     def _build_result(self, matches: List[CompanyMatch]) -> Dict:
         """Build the tagging result dictionary"""
@@ -286,8 +470,7 @@ class CompanyTagger:
         matches.sort(key=lambda x: x.confidence, reverse=True)
         
         # Build structured result
-        primary_companies = [m for m in matches if m.match_type in ('exact', 'alias')]
-        fuzzy_companies = [m for m in matches if m.match_type == 'fuzzy']
+        primary_companies = [m for m in matches if m.match_type in ('exact', 'alias', 'semantic')]
         related_companies = [m for m in matches if m.match_type == 'sector_related']
         
         return {

@@ -386,7 +386,7 @@ services:
       ENRICHED_GDELT_TOPIC: enriched_gdelt_events
       VECTOR_STORE_HOST: 0.0.0.0
       VECTOR_STORE_PORT: 8765
-      EMBEDDING_MODEL: all-MiniLM-L6-v2
+      EMBEDDING_MODEL: sentence-transformers/all-MiniLM-L6-v2
       # IMPORTANT: Use separate directory for vector store persistence
       # Do NOT use /data/cache as that contains scrape cache files
       VECTOR_STORE_CACHE_DIR: /data/vector_cache
@@ -480,6 +480,7 @@ services:
   bronze-layer:
         build:
           context: ./social-media-web-scrapping
+          dockerfile: Dockerfile.base
         container_name: bronze-layer-processor
         networks:
             - kafka-network
@@ -501,6 +502,7 @@ services:
   silver-layer:
         build:
           context: ./social-media-web-scrapping
+          dockerfile: Dockerfile.base
         container_name: silver-layer-processor
         networks:
             - kafka-network
@@ -522,6 +524,7 @@ services:
   gold-layer:
         build:
           context: ./social-media-web-scrapping
+          dockerfile: Dockerfile.base
         container_name: gold-layer-aggregator
         networks:
             - kafka-network
@@ -546,6 +549,7 @@ services:
   pathway-vector-pipeline:
         build:
           context: ./social-media-web-scrapping
+          dockerfile: Dockerfile.vector
         container_name: pathway-vector-ingestion-pipeline
         networks:
             - kafka-network

@@ -14,6 +14,9 @@ import logging
 import yaml
 import json
 from datetime import datetime
+import threading
+import torch
+from transformers import pipeline
 from schemas.gdelt_event_schema import EnrichedEventSchema
 from pathway.xpacks.llm.vector_store import VectorStoreServer
 from pathway.xpacks.llm import embedders
@@ -74,7 +77,7 @@ ENRICHED_TOPIC = os.environ.get('ENRICHED_GDELT_TOPIC', config['kafka']['enriche
 # Pathway Vector Store settings
 VECTOR_STORE_HOST = os.environ.get('VECTOR_STORE_HOST', config.get('pathway', {}).get('host', '0.0.0.0'))
 VECTOR_STORE_PORT = int(os.environ.get('VECTOR_STORE_PORT', config.get('pathway', {}).get('port', 8765)))
-EMBEDDING_MODEL = os.environ.get('EMBEDDING_MODEL', config.get('pathway', {}).get('embedding_model', 'all-MiniLM-L6-v2'))
+EMBEDDING_MODEL = os.environ.get('EMBEDDING_MODEL', config.get('pathway', {}).get('embedding_model', 'sentence-transformers/all-MiniLM-L6-v2'))
 # Use separate directory for vector store persistence (NOT the scrape cache!)
 VECTOR_STORE_CACHE_DIR = os.environ.get('VECTOR_STORE_CACHE_DIR', config.get('pathway', {}).get('vector_store_cache_dir', './vector_cache'))
 
@@ -83,6 +86,16 @@ BATCH_FLUSH_INTERVAL_MS = int(os.environ.get('BATCH_FLUSH_INTERVAL_MS', '5000'))
 
 # Company tagger settings
 COMPANIES_FILE = os.environ.get('COMPANIES_FILE', 'companies_data.json')
+COMPANY_TAGGER_MODEL = os.environ.get('COMPANY_TAGGER_MODEL', EMBEDDING_MODEL)
+COMPANY_TAGGER_THRESHOLD = float(os.environ.get('COMPANY_TAGGER_THRESHOLD', '0.45'))
+COMPANY_TAGGER_TOP_K = int(os.environ.get('COMPANY_TAGGER_TOP_K', '5'))
+
+# Summarization settings (now performed in gold pipeline)
+SUMMARY_MODEL = os.environ.get('SUMMARY_MODEL', 'facebook/bart-large-cnn')
+SUMMARY_MAX_TOKENS = int(os.environ.get('SUMMARY_MAX_TOKENS', '128'))
+SUMMARY_MIN_TOKENS = int(os.environ.get('SUMMARY_MIN_TOKENS', '32'))
+SUMMARY_INPUT_MAX_CHARS = int(os.environ.get('SUMMARY_INPUT_MAX_CHARS', '4000'))
+SUMMARY_BATCH_SIZE = int(os.environ.get('SUMMARY_BATCH_SIZE', '64'))  # Process N summaries at once
 
 logger.info("=" * 60)
 logger.info("GOLD PIPELINE (PATHWAY VECTOR STORE) STARTING")
@@ -93,12 +106,113 @@ logger.info(f"  Vector Store: {VECTOR_STORE_HOST}:{VECTOR_STORE_PORT}")
 logger.info(f"  Embedding model: {EMBEDDING_MODEL}")
 logger.info(f"  Vector store cache: {VECTOR_STORE_CACHE_DIR}")
 logger.info(f"  Companies file: {COMPANIES_FILE}")
+logger.info(f"  Company tagger model: {COMPANY_TAGGER_MODEL}")
+logger.info(f"  Summary model: {SUMMARY_MODEL}")
+logger.info(f"  Summary batch size: {SUMMARY_BATCH_SIZE}")
 logger.info(f"  Batch interval: {BATCH_FLUSH_INTERVAL_MS}ms")
+logger.info(f"  Max batch processing: {SUMMARY_BATCH_SIZE} items")
 logger.info("=" * 60)
+
+# Summarizer cache
+_summarizer = None
+_summarizer_lock = threading.Lock()
+
+
+def _prepare_summary_input(title: str, content: str) -> str:
+    parts = []
+    if title:
+        parts.append(title.strip())
+    if content:
+        parts.append(content.strip())
+    combined = "\n\n".join(parts).strip()
+    if not combined:
+        return ""
+    return combined[:SUMMARY_INPUT_MAX_CHARS]
+
+
+def _get_summarizer():
+    global _summarizer
+    if _summarizer is None:
+        with _summarizer_lock:
+            if _summarizer is None:  # Double-check after acquiring lock
+                device = 0 if torch.cuda.is_available() else -1
+                logger.info(
+                    "Loading summarization model %s on %s",
+                    SUMMARY_MODEL,
+                    "GPU" if device == 0 else "CPU",
+                )
+                _summarizer = pipeline(
+                    "summarization",
+                    model=SUMMARY_MODEL,
+                    tokenizer=SUMMARY_MODEL,
+                    device=device,
+                )
+    return _summarizer
+
+
+def _batch_summarize_texts(texts: list[str]) -> list[str]:
+    """
+    Internal batch summarization function.
+    Takes list of prepared texts, returns list of summaries.
+    """
+    if not texts:
+        return []
+    
+    batch_len = len(texts)
+    # Track which indices have valid text for summarization
+    valid_indices = [i for i, t in enumerate(texts) if t]
+    valid_texts = [texts[i] for i in valid_indices]
+    
+    results = [""] * batch_len
+    
+    if not valid_texts:
+        return results
+    
+    logger.info(f"Batch summarizing {len(valid_texts)} valid texts from batch of {batch_len}")
+    
+    try:
+        summarizer = _get_summarizer()
+        min_tokens = min(SUMMARY_MIN_TOKENS, max(SUMMARY_MAX_TOKENS - 32, 1))
+        # HuggingFace pipeline natively supports list input for batching
+        summaries = summarizer(
+            valid_texts,
+            max_length=SUMMARY_MAX_TOKENS,
+            min_length=min_tokens,
+            do_sample=False,
+            batch_size=SUMMARY_BATCH_SIZE,
+            truncation=True,
+        )
+        for idx, summary_dict in zip(valid_indices, summaries):
+            results[idx] = summary_dict["summary_text"].strip()
+        logger.info(f"Batch summarization completed: {len(valid_texts)} summaries generated")
+    except Exception as exc:
+        logger.error(f"Batch summarization failed: {exc}")
+        # Fallback: truncate text for each failed item
+        for idx in valid_indices:
+            results[idx] = texts[idx][:280]
+    
+    return results
+
+
+# Pathway batch UDF for summarization - processes all items in a micro-batch together
+@pw.udf(max_batch_size=SUMMARY_BATCH_SIZE)
+def batch_generate_summary(titles: list[str], contents: list[str]) -> list[str]:
+    """
+    Pathway batch UDF: Receives lists of titles and contents,
+    returns list of summaries. Pathway will batch calls automatically.
+    """
+    # Prepare all inputs
+    texts = [_prepare_summary_input(t or "", c or "") for t, c in zip(titles, contents)]
+    return _batch_summarize_texts(texts)
 
 # Initialize company tagger
 logger.info(f"Loading company tagger from: {COMPANIES_FILE}")
-company_tagger = CompanyTagger(COMPANIES_FILE)
+company_tagger = CompanyTagger(
+    companies_file=COMPANIES_FILE,
+    embedding_model=COMPANY_TAGGER_MODEL,
+    semantic_threshold=COMPANY_TAGGER_THRESHOLD,
+    semantic_top_k=COMPANY_TAGGER_TOP_K,
+)
 logger.info(f"Company tagger loaded successfully")
 
 # Initialize Pathway embedder
@@ -115,9 +229,125 @@ class DocumentSchema(pw.Schema):
     data: bytes
 
 
+def _build_empty_company_tags() -> dict:
+    """Return empty company tags dict for articles without content."""
+    return {
+        "has_company_mention": False,
+        "primary_tickers": [],
+        "all_tickers": [],
+        "sectors": [],
+        "mention_count": 0,
+        "company_ids": [],
+        "company_tickers": [],
+        "company_names": [],
+        "markets": [],
+        "primary_company_ids": [],
+        "related_company_ids": [],
+        "matches": [],
+        "total_matches": 0,
+        "primary_match_count": 0,
+    }
+
+
+def _prepare_tagging_input(
+    article_title: str,
+    article_context: str,
+    article_summary: str,
+) -> tuple[str, str, bool]:
+    """
+    Prepare inputs for company tagging.
+    Returns (title_for_tagging, content_for_tagging, has_content).
+    """
+    summary_text = article_summary or ""
+    context_text = article_context or ""
+    combined_body = "\n".join(
+        part.strip() for part in [summary_text, context_text] if part and part.strip()
+    ).strip()
+    has_content = bool(combined_body)
+    return article_title or "", combined_body, has_content
+
+
+def _create_embedding_text(
+    article_title: str,
+    article_context: str,
+    article_summary: str,
+    event_category: str,
+    sentiment_category: str,
+    region: str,
+    country_code: str,
+    source_url: str,
+) -> str:
+    """Create the text that will be embedded for vector search."""
+    summary_text = article_summary or ""
+    context_text = article_context or ""
+    combined_body = "\n".join(
+        part.strip() for part in [summary_text, context_text] if part and part.strip()
+    ).strip()
+    
+    if combined_body:
+        text_blocks = []
+        if article_title:
+            text_blocks.append(article_title.strip())
+        if summary_text and summary_text.strip():
+            text_blocks.append(f"Summary:\n{summary_text.strip()}")
+        if context_text and context_text.strip():
+            text_blocks.append(f"Full Content:\n{context_text.strip()}")
+        return "\n\n".join(text_blocks) if text_blocks else combined_body
+    else:
+        # No article content - use event metadata
+        return f"News event: {event_category}. Region: {region}. Country: {country_code or 'Unknown'}. Sentiment: {sentiment_category}. Source: {source_url or 'Unknown'}"
+
+
+# Batch UDF for company tagging - processes all items together
+@pw.udf(max_batch_size=SUMMARY_BATCH_SIZE)
+def batch_tag_companies(
+    titles: list[str],
+    contents: list[str],
+    summaries: list[str],
+) -> list[str]:
+    """
+    Pathway batch UDF: Tag companies for a batch of articles.
+    Returns JSON-encoded company tags for each article.
+    """
+    batch_size = len(titles)
+    logger.info(f"Batch tagging {batch_size} articles for company mentions")
+    
+    # Prepare all inputs
+    prepared = [
+        _prepare_tagging_input(t or "", c or "", s or "")
+        for t, c, s in zip(titles, contents, summaries)
+    ]
+    
+    # Separate articles with and without content
+    articles_with_content = []
+    content_indices = []
+    
+    for idx, (title, content, has_content) in enumerate(prepared):
+        if has_content:
+            articles_with_content.append((title, content))
+            content_indices.append(idx)
+    
+    # Initialize all results with empty tags
+    results = [json.dumps(_build_empty_company_tags()) for _ in range(batch_size)]
+    
+    # Batch tag articles that have content
+    if articles_with_content:
+        logger.info(f"Batch tagging {len(articles_with_content)} articles with content")
+        tag_results = company_tagger.tag_articles_batch(
+            articles_with_content,
+            include_sector_related=True,
+            include_fuzzy=True,
+        )
+        for i, tag_result in enumerate(tag_results):
+            results[content_indices[i]] = json.dumps(tag_result)
+    
+    return results
+
+
 def tag_companies_and_create_text(
     article_title: str,
     article_context: str,
+    article_summary: str,
     event_category: str,
     sentiment_category: str,
     region: str,
@@ -127,37 +357,31 @@ def tag_companies_and_create_text(
     """
     Tag article with company mentions and create text for embedding.
     Returns tuple of (embedding_text, company_tags).
+    NOTE: This is now only used as a fallback. Batch processing uses batch_tag_companies.
     """
-    has_article_content = article_context and article_context.strip() != ""
+    summary_text = article_summary or ""
+    context_text = article_context or ""
+    combined_body = "\n".join(part.strip() for part in [summary_text, context_text] if part and part.strip()).strip()
+    has_article_content = bool(combined_body)
     
     if has_article_content:
-        # Tag article with company mentions
+        content_for_tagging = combined_body or context_text
         company_tags = company_tagger.tag_article(
             title=article_title or "",
-            content=article_context,
+            content=content_for_tagging,
             include_sector_related=True,
             include_fuzzy=True
         )
-        # Create text for embedding: combine title and content
-        embedding_text = f"{article_title}\n\n{article_context}"
+        text_blocks = []
+        if article_title:
+            text_blocks.append(article_title.strip())
+        if summary_text and summary_text.strip():
+            text_blocks.append(f"Summary:\n{summary_text.strip()}")
+        if context_text and context_text.strip():
+            text_blocks.append(f"Full Content:\n{context_text.strip()}")
+        embedding_text = "\n\n".join(text_blocks) if text_blocks else combined_body
     else:
-        # No article content - use event metadata for embedding
-        company_tags = {
-            "has_company_mention": False,
-            "primary_tickers": [],
-            "all_tickers": [],
-            "sectors": [],
-            "mention_count": 0,
-            "company_ids": [],
-            "company_tickers": [],
-            "company_names": [],
-            "markets": [],
-            "primary_company_ids": [],
-            "related_company_ids": [],
-            "matches": [],
-            "total_matches": 0,
-            "primary_match_count": 0,
-        }
+        company_tags = _build_empty_company_tags()
         # Create embedding from event metadata
         embedding_text = f"News event: {event_category}. Region: {region}. Country: {country_code or 'Unknown'}. Sentiment: {sentiment_category}. Source: {source_url or 'Unknown'}"
     
@@ -185,21 +409,31 @@ def create_document_content(
     num_articles: int,
     latitude: float,
     longitude: float,
+    article_summary: str,  # Pre-computed by batch UDF
+    company_tags_json: str,  # Pre-computed by batch UDF
 ) -> bytes:
     """
     Create document content with text and metadata for indexing.
+    Summary and company tags are pre-computed by batch UDFs.
     Returns bytes that will be parsed by the document parser.
     """
-    # Parse tags from JSON string
+    # Parse article tags from JSON string
     try:
         tags_list = json.loads(article_tags) if article_tags else []
     except:
         tags_list = []
-    
-    # Get embedding text and company tags
-    embedding_text, company_tags = tag_companies_and_create_text(
+
+    # Parse pre-computed company tags
+    try:
+        company_tags = json.loads(company_tags_json) if company_tags_json else _build_empty_company_tags()
+    except:
+        company_tags = _build_empty_company_tags()
+
+    # Create embedding text
+    embedding_text = _create_embedding_text(
         article_title=article_title or "",
         article_context=article_context or "",
+        article_summary=article_summary or "",
         event_category=event_category or "",
         sentiment_category=sentiment_category or "",
         region=region or "",
@@ -226,6 +460,7 @@ def create_document_content(
             "goldstein_scale": float(goldstein_scale) if goldstein_scale is not None else 0.0,
             "article_title": str(article_title) if article_title else "",
             "article_content": str(article_context) if article_context else "",
+            "article_summary": str(article_summary) if article_summary else "",
             "article_tags": tags_list,
             "source_url": str(source_url) if source_url else "",
             "num_mentions": int(num_mentions) if num_mentions is not None else 0,
@@ -238,12 +473,12 @@ def create_document_content(
     }
     
     if company_tags.get('has_company_mention'):
-        logger.info(
+        logger.debug(
             f"Event {event_id} tagged with companies: "
             f"{company_tags['primary_tickers']}"
         )
     
-    logger.info(f"Indexed event {event_id} - {article_title[:50] if article_title else 'No title'}...")
+    logger.debug(f"Indexed event {event_id} - {article_title[:50] if article_title else 'No title'}...")
     
     return json.dumps(document).encode('utf-8')
 
@@ -275,8 +510,72 @@ enriched_events = pw.io.kafka.read(
 
 logger.info("Successfully connected to Kafka for reading enriched events")
 
-# Transform events into documents for the vector store
-documents = enriched_events.select(
+# Step 1: Batch generate summaries for all events using Pathway batch UDF
+# This processes all items in a micro-batch together for efficiency
+events_with_summary = enriched_events.select(
+    pw.this.event_id,
+    pw.this.event_date,
+    pw.this.event_category,
+    pw.this.sentiment_category,
+    pw.this.region,
+    pw.this.country_code,
+    pw.this.actor1_country,
+    pw.this.actor2_country,
+    pw.this.avg_tone,
+    pw.this.goldstein_scale,
+    pw.this.article_title,
+    pw.this.article_context,
+    pw.this.article_tags,
+    pw.this.source_url,
+    pw.this.timestamp_added,
+    pw.this.num_mentions,
+    pw.this.num_articles,
+    pw.this.latitude,
+    pw.this.longitude,
+    # Batch UDF processes all titles/contents together
+    article_summary=batch_generate_summary(
+        pw.this.article_title,
+        pw.this.article_context,
+    ),
+)
+
+logger.info("Batch summarization pipeline configured")
+
+# Step 2: Batch tag companies for all events using Pathway batch UDF
+# This processes all items in a micro-batch together for efficiency
+events_with_tags = events_with_summary.select(
+    pw.this.event_id,
+    pw.this.event_date,
+    pw.this.event_category,
+    pw.this.sentiment_category,
+    pw.this.region,
+    pw.this.country_code,
+    pw.this.actor1_country,
+    pw.this.actor2_country,
+    pw.this.avg_tone,
+    pw.this.goldstein_scale,
+    pw.this.article_title,
+    pw.this.article_context,
+    pw.this.article_tags,
+    pw.this.source_url,
+    pw.this.timestamp_added,
+    pw.this.num_mentions,
+    pw.this.num_articles,
+    pw.this.latitude,
+    pw.this.longitude,
+    pw.this.article_summary,
+    # Batch UDF processes all articles together for company tagging
+    company_tags_json=batch_tag_companies(
+        pw.this.article_title,
+        pw.this.article_context,
+        pw.this.article_summary,
+    ),
+)
+
+logger.info("Batch company tagging pipeline configured")
+
+# Step 3: Transform events with summaries and tags into documents for the vector store
+documents = events_with_tags.select(
     data=create_document_content(
         pw.this.event_id,
         pw.this.event_date,
@@ -297,6 +596,8 @@ documents = enriched_events.select(
         pw.this.num_articles,
         pw.this.latitude,
         pw.this.longitude,
+        pw.this.article_summary,  # Pre-computed summary from batch UDF
+        pw.this.company_tags_json,  # Pre-computed company tags from batch UDF
     )
 )
 

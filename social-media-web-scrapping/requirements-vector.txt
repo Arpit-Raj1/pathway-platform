@@ -1,0 +1,23 @@
+# Web framework
+Flask==3.1.2
+
+# Reddit API
+praw==7.8.1
+
+# Kafka
+confluent-kafka==2.6.0
+
+# HTTP and utilities
+requests==2.32.5
+python-dotenv==1.0.0
+
+# Pathway for real-time data processing and vector store
+pathway>=0.27.0
+
+# Scheduling
+schedule==1.2.2
+
+# Embeddings for Pathway VectorStoreServer
+sentence-transformers>=2.2.0
+
+RapidFuzz==3.14.3
