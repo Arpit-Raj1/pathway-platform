@@ -1,5 +1,5 @@
 # Requirements for gold pipeline (extends base)
-# Includes embeddings and Pathway vector store dependencies
+# Includes embeddings, content extraction, and Pathway vector store dependencies
 -r requirements-base.txt
 
 # Pathway VectorStoreServer is included in the base pathway image
@@ -8,6 +8,10 @@
 # Embeddings (will pull in PyTorch - use CPU version to save space)
 sentence-transformers>=2.2.0
 rapidfuzz>=3.0.0
+
+# Content extraction - QA model for extracting key content from noisy web pages
+transformers>=4.30.0
+torch>=2.0.0
 
 # Required by pathway.xpacks.llm parsers
 pdf2image>=1.16.0
