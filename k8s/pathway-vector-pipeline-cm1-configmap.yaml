@@ -1,0 +1,9 @@
+apiVersion: v1
+data:
+  1-0-0: '{"last_advanced_timestamp":{"At":1764754409578},"total_workers":1}'
+  1-0-1: '{"last_advanced_timestamp":{"At":1764754411078},"total_workers":1}'
+kind: ConfigMap
+metadata:
+  labels:
+    io.kompose.service: pathway-vector-pipeline
+  name: pathway-vector-pipeline-cm1

@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    kompose.cmd: kompose convert
+    kompose.version: 1.34.0 (cbf2835db)
+  labels:
+    io.kompose.service: mcp-server
+  name: mcp-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      io.kompose.service: mcp-server
+  template:
+    metadata:
+      annotations:
+        kompose.cmd: kompose convert
+        kompose.version: 1.34.0 (cbf2835db)
+      labels:
+        io.kompose.service: mcp-server
+    spec:
+      containers:
+        - env:
+            - name: KAFKA_BROKER
+              value: kafka:9092
+            - name: SOCIAL_VECTOR_STORE_HOST
+              value: pathway-vector-ingestion-pipeline
+            - name: SOCIAL_VECTOR_STORE_PORT
+              value: "8766"
+            - name: VECTOR_STORE_HOST
+              value: gdelt-gold-pipeline
+            - name: VECTOR_STORE_PORT
+              value: "8765"
+          image: mcp-server
+          name: mcp-server
+          ports:
+            - containerPort: 8123
+              protocol: TCP
+      restartPolicy: Always

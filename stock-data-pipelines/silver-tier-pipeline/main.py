@@ -40,7 +40,7 @@ _, _, *with_signals_cols = with_indicators
 # )
 
 pw.io.kafka.write(
-    with_indicators,
+    stock_stream,
     rdkafka_settings,
     topic_name=config["kafka"]["signals_stock_topic"],
     format="json"
