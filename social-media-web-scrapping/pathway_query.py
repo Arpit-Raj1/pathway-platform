@@ -463,7 +463,7 @@ def print_result(result: Dict, index: int, show_text: bool = False, show_full: b
         if result.get('url'):
             url = result['url']
             if not show_full and len(url) > 60:
-                url = url[:60] + "..."
+                url = url
             print(f"    URL: {url}")
     else:
         print(f"\n[{index}] {doc_type.upper()}: {result.get('title', 'N/A')}{similarity_str}")
