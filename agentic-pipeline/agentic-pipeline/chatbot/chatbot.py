@@ -38,9 +38,9 @@ async def websocket_endpoint(websocket:WebSocket):
     user_id = handshake.userid
     token = handshake.token
     query = handshake.query
-    secret = "" #ADD SECRET HERE
+    secret = os.getenv("CHATBOT_SECRET_KEY") #ADD SECRET HERE
    
-    url = "http://10.77.149.11:4000/verify"
+    url = os.getenv("BACKEND_URL") + "/validate"
     response = requests.post(url,headers={"x-chatbot-secret": secret},json={"sessionToken": token, "userId": user_id})
 
     
