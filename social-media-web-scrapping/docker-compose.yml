@@ -67,6 +67,9 @@ services:
             - BRONZE_POST_TOPIC=bronze_reddit_posts
             - BRONZE_COMMENT_TOPIC=bronze_reddit_comments
             - BRONZE_METADATA_TOPIC=bronze_reddit_metadata
+            - PROMETHEUS_METRICS_PORT=8000
+        ports:
+            - '8001:8000'  # Expose Prometheus metrics on host port 8001
         volumes:
             - ./:/app:cached,z
         depends_on:
@@ -85,6 +88,9 @@ services:
             - BRONZE_COMMENT_TOPIC=bronze_reddit_comments
             - SILVER_POST_TOPIC=silver_reddit_posts
             - SILVER_COMMENT_TOPIC=silver_reddit_comments
+            - SILVER_PROMETHEUS_METRICS_PORT=8001
+        ports:
+            - '8003:8001'  # Expose Prometheus metrics on host port 8003
         volumes:
             - ./:/app:cached,z
         depends_on:
@@ -105,6 +111,9 @@ services:
             - GOLD_COMPANY_ANALYTICS_TOPIC=gold_company_analytics
             - GOLD_SECTOR_TOPIC=gold_sector_analytics
             - OUT_FILE_PATH=/app/gold_company_analytics.jsonl
+            - GOLD_PROMETHEUS_METRICS_PORT=8002
+        ports:
+            - '8002:8002'  # Expose Prometheus metrics
         volumes:
             - ./:/app:cached,z
         depends_on:
