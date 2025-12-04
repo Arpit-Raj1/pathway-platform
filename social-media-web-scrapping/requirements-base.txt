@@ -16,10 +16,3 @@ pathway>=0.27.0
 
 # Scheduling
 schedule==1.2.2
-
-# Embeddings for Pathway VectorStoreServer
-sentence-transformers>=2.2.0
-
-# Qdrant Vector db implementation
-qdrant-client==1.12.1
-RapidFuzz==3.14.3

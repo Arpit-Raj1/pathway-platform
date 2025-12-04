@@ -1,6 +1,7 @@
 import os
 import asyncio
 import pymongo
+import requests
 from pydantic import BaseModel, ValidationError
 from datetime import datetime,date
 from langchain_openai import ChatOpenAI
@@ -37,8 +38,21 @@ async def websocket_endpoint(websocket:WebSocket):
     user_id = handshake.userid
     token = handshake.token
     query = handshake.query
+    secret = "" #ADD SECRET HERE
+   
+    url = "http://10.77.149.11:4000/verify"
+    response = requests.post(url,headers={"x-chatbot-secret": secret},json={"sessionToken": token, "userId": user_id})
 
-    #userid and token logic goes here
+    
+    data = response.json()
+    if data.get("valid") is True:
+        print("The Session is valid")
+    else:
+        print("Invalid Session")
+        websocket.close(code=1008)
+        return 
+    
+
     chat_history = ""
     #Get user prefernces from db
     user_preferences = ""
@@ -60,19 +74,15 @@ async def websocket_endpoint(websocket:WebSocket):
 
 
     except WebSocketDisconnect:
-        pass
+        if(len(chat_history)>2):
+            new_user_preferences = generate_preferences(chat_history,user_preferences)
+            print(new_user_preferences)   
     except Exception as e:
         import traceback
         print("Exception in generate_response:", repr(e))
         traceback.print_exc()
 
-    #Update user preferences here
-    #new_user_preferences = generate_preferences(chat_history,user_preferences)
-    #Write new user_preferences to database
-    #print(new_user_preferences)    
-
-    
-
+ 
 
         
             

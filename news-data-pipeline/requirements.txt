@@ -14,5 +14,7 @@ pyyaml>=6.0.1
 # Embeddings for Pathway VectorStoreServer
 sentence-transformers>=2.2.0
 
-# Fuzzy matching for company tagging
-rapidfuzz>=3.0.0
+# Transformers + Torch for summarization & semantic tagging
+transformers>=4.40.0
+torch>=2.1.0
+numpy>=1.26.0

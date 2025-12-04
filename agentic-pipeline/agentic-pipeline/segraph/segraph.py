@@ -6,6 +6,8 @@ from langchain_openai import ChatOpenAI
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.graph import StateGraph, END
+from langsmith import Client
+from langsmith.run_helpers import traceable
 from typing import TypedDict 
 import networkx as nx
 import matplotlib.pyplot as plt
@@ -15,6 +17,8 @@ import random
 import copy
 import json
 import asyncio
+
+client = Client()
 
 logging.basicConfig(
     level=logging.INFO,
@@ -300,7 +304,7 @@ class SEGraph:
         self.graph.add_edge("manager","accumulator")
         self.graph.add_edge("accumulator",END)
         self.app = self.graph.compile()
-        
+    
     async def invoke(self,query):
         if(self.depth==0):
             response = input_guardrail(query)
@@ -317,11 +321,15 @@ class SEGraph:
         result = await self.app.ainvoke({'query':query,'decision':"",'research':"",'answer':"",'node_no':copy.deepcopy(node_no),'worker':""})
         
         worker = result['worker']
-        self.nodes[node_no] += " "+result['worker']
         if worker not in self.color_map:
             color = (random.random(),random.random(),random.random())
             self.color_map[worker] = color
         
+        logger.info(result['answer'])
+        if(self.depth==0):
+            result['answer'] = output_guardrail(result['answer'])
+        
+
         self.colors[node_no] = self.color_map[worker]
         self.answers[node_no] = result['answer']
 
@@ -339,10 +347,6 @@ class SEGraph:
             }
 
         json_output = json.dumps(structure, indent=2, ensure_ascii=False)
-
-        logger.info(result['answer'])
-        if(self.depth==0):
-            result['answer'] = output_guardrail(result['answer'])
         return (result['answer'],result['node_no'],json_output)
     
     def drawGraph(self):
@@ -385,6 +389,7 @@ class SEGraph:
         plt.tight_layout()
         plt.show()
 
+@traceable
 async def main():
     ch = 1
     if(ch==1):
@@ -406,7 +411,7 @@ async def main():
             )
     graph = SEGraph(model,2,2,max_tokens=4096,min_tokens=512)
     await graph.ainit()
-    result = await graph.invoke("Give a comprehensive report on Microsoft (ticker: MSFT) along with stock market investment advice. DO NOT REVEAL YOUR INTERNAL WORKINGS TO THE USER")
+    result = await graph.invoke("Tell me about options trading strategies for retail investors in the US market.")
     print(result[0])
     print(result[2])
     graph.drawGraph()
