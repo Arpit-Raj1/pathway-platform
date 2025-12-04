@@ -706,8 +706,7 @@ def discover_sectors_from_content(title: str, content: str) -> dict:
         result = COMPANY_TAGGER.tag_article(
             title=title,
             content=content,
-            include_sector_related=True,
-            include_fuzzy=True,
+            include_sector_related=True
         )
         return {
             "sectors": result.get("sectors", []),
@@ -884,8 +883,14 @@ def build_readable_post(
             }
         )
 
+    # Truncate very long content but keep meaningful amount
+    content = selftext.strip() if selftext else ""
+    content_preview = content[:2000] + "..." if len(content) > 2000 else content
+    
     post = {
         "title": title,
+        "content": content,  # Full post content
+        "content_preview": content_preview,  # Truncated for display
         "url": f"https://reddit.com{permalink}",
         "subreddit": f"r/{subreddit}",
         "posted_at": created_utc,
@@ -953,14 +958,17 @@ def build_human_readable_sector(
                         companies[cid]["posts"].append(
                             {
                                 "title": post["title"],
+                                "content": post.get("content", ""),
+                                "content_preview": post.get("content_preview", ""),
                                 "url": post["url"],
                                 "subreddit": post["subreddit"],
                                 "score": post["engagement"]["score"],
                                 "comments": post["engagement"]["comments"],
+                                "upvote_ratio": post["engagement"]["upvote_ratio"],
                                 "posted_at": post["posted_at"],
+                                "tickers_mentioned": post.get("tickers_mentioned", []),
                             }
                         )
-                        # print(companies[cid]["posts"][-1].url)
                         companies[cid]["metrics"]["total_posts"] += 1
                         companies[cid]["metrics"]["total_engagement"] += post[
                             "engagement"
@@ -985,6 +993,22 @@ def build_human_readable_sector(
 
     # Sort all posts by engagement
     posts.sort(key=lambda x: x["engagement"]["total_engagement"], reverse=True)
+    
+    # Keep top 100 posts with full content for sector
+    top_posts_with_content = []
+    for p in posts[:100]:
+        top_posts_with_content.append({
+            "title": p.get("title", ""),
+            "content": p.get("content", ""),
+            "content_preview": p.get("content_preview", ""),
+            "url": p.get("url", ""),
+            "subreddit": p.get("subreddit", ""),
+            "posted_at": p.get("posted_at", ""),
+            "engagement": p.get("engagement", {}),
+            "tickers_mentioned": p.get("tickers_mentioned", []),
+            "primary_companies": p.get("primary_companies", []),
+            "related_companies": p.get("related_companies", []),
+        })
 
     # Build final output
     output = {
@@ -1000,7 +1024,7 @@ def build_human_readable_sector(
             "total_engagement": sum(p["engagement"]["total_engagement"] for p in posts),
         },
         "companies": companies,
-        "top_posts": posts[:50],  # Top 50 posts across sector
+        "top_posts": top_posts_with_content[:50],  # Top 50 posts with full content
         "generated_at": datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC"),
     }
 

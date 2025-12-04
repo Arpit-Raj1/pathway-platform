@@ -1,616 +1,1240 @@
 {
-	"version": "1.1",
-	"last_updated": "2025-01-01T00:00:00Z",
-	"companies": [
-		{
-			"id": "IN_INFOSYS",
-			"name": "Infosys Limited",
-			"ticker": "INFY",
-			"sector": "Information Technology",
-			"market": "NSE",
-			"description": "Infosys is an Indian multinational IT services and consulting company headquartered in Bangalore. It provides business consulting, technology, engineering, and outsourcing services.",
-			"aliases": ["Infosys", "INFY", "Infy", "Infosys Ltd"],
-			"related_companies": ["IN_TCS", "IN_WIPRO", "IN_HCLTECH", "IN_TECHM"]
-		},
-		{
-			"id": "IN_TCS",
-			"name": "Tata Consultancy Services",
-			"ticker": "TCS",
-			"sector": "Information Technology",
-			"market": "NSE",
-			"description": "TCS is an Indian multinational IT services and consulting company. Part of the Tata Group, it is one of the largest IT services companies globally.",
-			"aliases": ["TCS", "Tata Consultancy", "Tata CS", "Tata Consultancy Services"],
-			"related_companies": ["IN_INFOSYS", "IN_WIPRO", "IN_HCLTECH", "IN_TATAMOTORS"]
-		},
-		{
-			"id": "US_IBM",
-			"name": "International Business Machines",
-			"ticker": "IBM",
-			"sector": "Information Technology",
-			"market": "NYSE",
-			"description": "IBM provides integrated solutions and services worldwide through hybrid cloud, AI, consulting, and IT infrastructure.",
-			"aliases": ["IBM", "International Business Machines", "Big Blue"],
-			"related_companies": ["US_MSFT", "US_ORCL", "US_ACN", "US_CRM"]
-		},
-		{
-			"id": "US_ORCL",
-			"name": "Oracle Corporation",
-			"ticker": "ORCL",
-			"sector": "Information Technology",
-			"market": "NYSE",
-			"description": "Oracle provides products and services that address enterprise information technology environments worldwide.",
-			"aliases": ["Oracle", "ORCL", "Oracle Corp"],
-			"related_companies": ["US_MSFT", "US_IBM", "US_SAP", "US_CRM"]
-		},
-		{
-			"id": "US_CRM",
-			"name": "Salesforce Inc.",
-			"ticker": "CRM",
-			"sector": "Information Technology",
-			"market": "NYSE",
-			"description": "Salesforce provides customer relationship management software and applications focused on sales, customer service, marketing automation, and more.",
-			"aliases": ["Salesforce", "CRM", "Sales Cloud", "Tableau"],
-			"related_companies": ["US_MSFT", "US_ORCL", "US_ADBE", "US_WDAY"]
-		},
-		{
-			"id": "US_ADBE",
-			"name": "Adobe Inc.",
-			"ticker": "ADBE",
-			"sector": "Information Technology",
-			"market": "NASDAQ",
-			"description": "Adobe provides digital marketing and media solutions worldwide through Creative Cloud, Document Cloud, and Experience Cloud.",
-			"aliases": ["Adobe", "ADBE", "Photoshop", "PDF", "Creative Cloud"],
-			"related_companies": ["US_CRM", "US_NOW", "US_MSFT", "US_SHOP"]
-		},
-		{
-			"id": "IN_HDFC",
-			"name": "HDFC Bank",
-			"ticker": "HDFCBANK",
-			"sector": "Financial Services",
-			"market": "NSE",
-			"description": "HDFC Bank is an Indian banking and financial services company. One of the largest private sector banks in India.",
-			"aliases": ["HDFC", "HDFC Bank", "HDFCBANK"],
-			"related_companies": ["IN_ICICI", "IN_SBI", "IN_KOTAK", "IN_AXISBANK"]
-		},
-		{
-			"id": "US_JPM",
-			"name": "JPMorgan Chase & Co.",
-			"ticker": "JPM",
-			"sector": "Financial Services",
-			"market": "NYSE",
-			"description": "JPMorgan Chase is an American multinational investment bank and financial services company.",
-			"aliases": ["JPMorgan", "JP Morgan", "JPM", "Chase"],
-			"related_companies": ["US_BAC", "US_GS", "US_MS", "US_C"]
-		},
-		{
-			"id": "US_BAC",
-			"name": "Bank of America",
-			"ticker": "BAC",
-			"sector": "Financial Services",
-			"market": "NYSE",
-			"description": "Bank of America provides banking and financial products and services for individuals, businesses, and institutions.",
-			"aliases": ["Bank of America", "BAC", "BofA"],
-			"related_companies": ["US_JPM", "US_WFC", "US_C", "US_GS"]
-		},
-		{
-			"id": "US_GS",
-			"name": "Goldman Sachs Group",
-			"ticker": "GS",
-			"sector": "Financial Services",
-			"market": "NYSE",
-			"description": "Goldman Sachs is a global investment banking, securities, and investment management firm.",
-			"aliases": ["Goldman Sachs", "GS", "Goldman"],
-			"related_companies": ["US_MS", "US_JPM", "US_MorganStanley", "US_BAC"]
-		},
-		{
-			"id": "US_BLK",
-			"name": "BlackRock Inc.",
-			"ticker": "BLK",
-			"sector": "Financial Services",
-			"market": "NYSE",
-			"description": "BlackRock is a global investment management corporation providing investment and technology services.",
-			"aliases": ["BlackRock", "BLK", "iShares"],
-			"related_companies": ["US_V", "US_MA", "US_SCHW", "US_MS"]
-		},
-		{
-			"id": "US_JNJ",
-			"name": "Johnson & Johnson",
-			"ticker": "JNJ",
-			"sector": "Healthcare",
-			"market": "NYSE",
-			"description": "Johnson & Johnson researches, develops, manufactures, and sells healthcare products worldwide.",
-			"aliases": ["Johnson & Johnson", "JNJ", "J&J"],
-			"related_companies": ["US_PFE", "US_MRK", "US_ABT", "US_LLY"]
-		},
-		{
-			"id": "US_PFE",
-			"name": "Pfizer Inc.",
-			"ticker": "PFE",
-			"sector": "Healthcare",
-			"market": "NYSE",
-			"description": "Pfizer discovers, develops, manufactures, and sells healthcare products including medicines and vaccines.",
-			"aliases": ["Pfizer", "PFE"],
-			"related_companies": ["US_JNJ", "US_MRK", "US_ABT", "US_BNTX"]
-		},
-		{
-			"id": "US_LLY",
-			"name": "Eli Lilly and Company",
-			"ticker": "LLY",
-			"sector": "Healthcare",
-			"market": "NYSE",
-			"description": "Eli Lilly discovers, develops, manufactures, and sells pharmaceutical products worldwide.",
-			"aliases": ["Eli Lilly", "LLY", "Lilly"],
-			"related_companies": ["US_NVO", "US_JNJ", "US_PFE", "US_MRK"]
-		},
-		{
-			"id": "US_UNH",
-			"name": "UnitedHealth Group",
-			"ticker": "UNH",
-			"sector": "Healthcare",
-			"market": "NYSE",
-			"description": "UnitedHealth Group offers healthcare products and services through UnitedHealthcare and Optum businesses.",
-			"aliases": ["UnitedHealth", "UNH", "UnitedHealthcare", "Optum"],
-			"related_companies": ["US_ANTM", "US_CI", "US_HUM", "US_CNC"]
-		},
-		{
-			"id": "IN_SUNPHARMA",
-			"name": "Sun Pharmaceutical Industries",
-			"ticker": "SUNPHARMA",
-			"sector": "Healthcare",
-			"market": "NSE",
-			"description": "Sun Pharma manufactures and sells pharmaceutical formulations and active pharmaceutical ingredients globally.",
-			"aliases": ["Sun Pharma", "SUNPHARMA", "Sun Pharmaceutical"],
-			"related_companies": ["IN_DRREDDY", "IN_BIOCON", "IN_CIPLA", "IN_LUPIN"]
-		},
-		{
-			"id": "US_PG",
-			"name": "Procter & Gamble",
-			"ticker": "PG",
-			"sector": "Consumer Staples",
-			"market": "NYSE",
-			"description": "P&G provides branded consumer packaged goods worldwide across fabric & home care, baby & family care, and more.",
-			"aliases": ["Procter & Gamble", "PG", "P&G", "Tide", "Pampers"],
-			"related_companies": ["US_UL", "US_CL", "US_KO", "US_PEP"]
-		},
-		{
-			"id": "IN_NESTLE",
-			"name": "Nestlé India",
-			"ticker": "NESTLEIND",
-			"sector": "Consumer Staples",
-			"market": "NSE",
-			"description": "Nestlé India manufactures and sells food products including milk products, beverages, prepared dishes, and chocolates.",
-			"aliases": ["Nestle", "NESTLEIND", "Nestlé", "Maggi", "Nescafe"],
-			"related_companies": ["IN_BRITANNIA", "IN_ITC", "IN_HUL", "IN_DABUR"]
-		},
-		{
-			"id": "US_KO",
-			"name": "Coca-Cola Company",
-			"ticker": "KO",
-			"sector": "Consumer Staples",
-			"market": "NYSE",
-			"description": "Coca-Cola manufactures, markets, and sells non-alcoholic beverages worldwide.",
-			"aliases": ["Coca-Cola", "KO", "Coke"],
-			"related_companies": ["US_PEP", "US_KDP", "US_MCD", "US_SBUX"]
-		},
-		{
-			"id": "US_WMT",
-			"name": "Walmart Inc.",
-			"ticker": "WMT",
-			"sector": "Consumer Staples",
-			"market": "NYSE",
-			"description": "Walmart operates retail stores, supermarkets, hypermarkets, warehouse clubs, and e-commerce websites worldwide.",
-			"aliases": ["Walmart", "WMT"],
-			"related_companies": ["US_TGT", "US_COST", "US_AMZN", "US_KR"]
-		},
-		{
-			"id": "IN_ITC",
-			"name": "ITC Limited",
-			"ticker": "ITC",
-			"sector": "Consumer Staples",
-			"market": "NSE",
-			"description": "ITC operates in FMCG, hotels, paperboards, packaging, and agri-business with diversified presence.",
-			"aliases": ["ITC", "ITC Ltd"],
-			"related_companies": ["IN_HUL", "IN_NESTLEIND", "IN_BRITANNIA", "IN_DABUR"]
-		},
-		{
-			"id": "US_TSLA",
-			"name": "Tesla Inc.",
-			"ticker": "TSLA",
-			"sector": "Consumer Discretionary",
-			"market": "NASDAQ",
-			"description": "Tesla designs, develops, manufactures, and sells electric vehicles and energy storage systems.",
-			"aliases": ["Tesla", "TSLA", "Elon Musk", "Model S", "Model 3", "Cybertruck"],
-			"related_companies": ["US_RIVN", "US_LCID", "US_F", "US_GM", "US_NIO"]
-		},
-		{
-			"id": "IN_TATAMOTORS",
-			"name": "Tata Motors",
-			"ticker": "TATAMOTORS",
-			"sector": "Consumer Discretionary",
-			"market": "NSE",
-			"description": "Tata Motors is an Indian multinational automotive manufacturing company. Part of the Tata Group.",
-			"aliases": ["Tata Motors", "TATAMOTORS", "Tata Auto", "JLR", "Jaguar Land Rover"],
-			"related_companies": ["IN_MARUTI", "IN_MNM", "IN_EICHERMOT", "IN_TCS"]
-		},
-		{
-			"id": "US_AMZN",
-			"name": "Amazon.com Inc.",
-			"ticker": "AMZN",
-			"sector": "Consumer Discretionary",
-			"market": "NASDAQ",
-			"description": "Amazon.com Inc. engages in retail and cloud computing services through AWS.",
-			"aliases": ["Amazon", "AMZN", "AWS", "Prime"],
-			"related_companies": ["US_MSFT", "US_GOOGL", "US_WMT", "US_SHOP"]
-		},
-		{
-			"id": "US_NKE",
-			"name": "Nike Inc.",
-			"ticker": "NKE",
-			"sector": "Consumer Discretionary",
-			"market": "NYSE",
-			"description": "Nike designs, develops, markets, and sells athletic footwear, apparel, equipment, and accessories worldwide.",
-			"aliases": ["Nike", "NKE", "Jordan", "Air Jordan"],
-			"related_companies": ["US_ADDYY", "US_LULU", "US_UA", "US_DKS"]
-		},
-		{
-			"id": "US_SBUX",
-			"name": "Starbucks Corporation",
-			"ticker": "SBUX",
-			"sector": "Consumer Discretionary",
-			"market": "NASDAQ",
-			"description": "Starbucks operates as a roaster, marketer, and retailer of specialty coffee worldwide.",
-			"aliases": ["Starbucks", "SBUX"],
-			"related_companies": ["US_MCD", "US_DNUT", "US_LUCK", "US_CMG"]
-		},
-		{
-			"id": "US_XOM",
-			"name": "Exxon Mobil Corporation",
-			"ticker": "XOM",
-			"sector": "Energy",
-			"market": "NYSE",
-			"description": "Exxon Mobil explores for and produces crude oil and natural gas globally, and manufactures petroleum products.",
-			"aliases": ["Exxon", "Exxon Mobil", "XOM", "Mobil"],
-			"related_companies": ["US_CVX", "US_SHEL", "US_BP", "US_TTE"]
-		},
-		{
-			"id": "US_CVX",
-			"name": "Chevron Corporation",
-			"ticker": "CVX",
-			"sector": "Energy",
-			"market": "NYSE",
-			"description": "Chevron engages in integrated energy, chemicals, and petroleum operations worldwide.",
-			"aliases": ["Chevron", "CVX"],
-			"related_companies": ["US_XOM", "US_SHEL", "US_BP", "US_COP"]
-		},
-		{
-			"id": "IN_RELIANCE",
-			"name": "Reliance Industries",
-			"ticker": "RELIANCE",
-			"sector": "Energy",
-			"market": "NSE",
-			"description": "Reliance Industries is an Indian multinational conglomerate. Businesses include energy, petrochemicals, retail, and telecommunications.",
-			"aliases": ["Reliance", "RIL", "Reliance Industries", "Jio"],
-			"related_companies": ["IN_ADANI", "IN_TATA", "IN_BHARTIARTL"]
-		},
-		{
-			"id": "US_SHEL",
-			"name": "Shell plc",
-			"ticker": "SHEL",
-			"sector": "Energy",
-			"market": "NYSE",
-			"description": "Shell is an international energy company with expertise in exploration, production, refining and marketing of oil and natural gas.",
-			"aliases": ["Shell", "SHEL", "Royal Dutch Shell"],
-			"related_companies": ["US_XOM", "US_CVX", "US_BP", "US_TTE"]
-		},
-		{
-			"id": "IN_ONGC",
-			"name": "Oil and Natural Gas Corporation",
-			"ticker": "ONGC",
-			"sector": "Energy",
-			"market": "NSE",
-			"description": "ONGC is an Indian multinational oil and gas company engaged in exploration and production of crude oil and natural gas.",
-			"aliases": ["ONGC", "Oil and Natural Gas Corporation"],
-			"related_companies": ["IN_RELIANCE", "IN_IOC", "IN_GAIL", "IN_HPCL"]
-		},
-		{
-			"id": "US_BA",
-			"name": "Boeing Company",
-			"ticker": "BA",
-			"sector": "Industrials",
-			"market": "NYSE",
-			"description": "Boeing designs, develops, manufactures, sells, and supports commercial jetliners, military aircraft, satellites, and more.",
-			"aliases": ["Boeing", "BA"],
-			"related_companies": ["US_AIR", "US_LMT", "US_GD", "US_RTN"]
-		},
-		{
-			"id": "US_CAT",
-			"name": "Caterpillar Inc.",
-			"ticker": "CAT",
-			"sector": "Industrials",
-			"market": "NYSE",
-			"description": "Caterpillar manufactures and sells construction, mining, and industrial equipment worldwide.",
-			"aliases": ["Caterpillar", "CAT"],
-			"related_companies": ["US_DE", "US_CNHI", "US_GE", "US_MMM"]
-		},
-		{
-			"id": "US_GE",
-			"name": "General Electric Company",
-			"ticker": "GE",
-			"sector": "Industrials",
-			"market": "NYSE",
-			"description": "GE operates as a high-tech industrial company worldwide through aviation, power, renewable energy, and digital businesses.",
-			"aliases": ["General Electric", "GE"],
-			"related_companies": ["US_SIEGY", "US_ABB", "US_HON", "US_MMM"]
-		},
-		{
-			"id": "IN_LT",
-			"name": "Larsen & Toubro",
-			"ticker": "LT",
-			"sector": "Industrials",
-			"market": "NSE",
-			"description": "L&T is an Indian multinational engaged in technology, engineering, construction, and manufacturing.",
-			"aliases": ["L&T", "Larsen & Toubro", "LT"],
-			"related_companies": ["IN_BHEL", "IN_SIEMENS", "IN_ABB", "IN_ADANIPORTS"]
-		},
-		{
-			"id": "US_UPS",
-			"name": "United Parcel Service",
-			"ticker": "UPS",
-			"sector": "Industrials",
-			"market": "NYSE",
-			"description": "UPS provides letter and package delivery, specialized transportation, logistics, and financial services.",
-			"aliases": ["UPS", "United Parcel Service"],
-			"related_companies": ["US_FDX", "US_DHL", "US_AMZN", "US_USPS"]
-		},
-		{
-			"id": "US_BHP",
-			"name": "BHP Group Limited",
-			"ticker": "BHP",
-			"sector": "Materials",
-			"market": "NYSE",
-			"description": "BHP engages in the natural resources exploration, development, and production worldwide including iron ore, copper, and more.",
-			"aliases": ["BHP", "BHP Group", "Broken Hill Proprietary"],
-			"related_companies": ["US_RIO", "US_VALE", "US_FCX", "US_GLNCY"]
-		},
-		{
-			"id": "US_RIO",
-			"name": "Rio Tinto Group",
-			"ticker": "RIO",
-			"sector": "Materials",
-			"market": "NYSE",
-			"description": "Rio Tinto engages in exploring, mining, and processing mineral resources worldwide including aluminum and iron ore.",
-			"aliases": ["Rio Tinto", "RIO"],
-			"related_companies": ["US_BHP", "US_VALE", "US_FCX", "US_AA"]
-		},
-		{
-			"id": "IN_TATASTEEL",
-			"name": "Tata Steel Limited",
-			"ticker": "TATASTEEL",
-			"sector": "Materials",
-			"market": "NSE",
-			"description": "Tata Steel manufactures and sells steel products worldwide including hot rolled, cold rolled, and galvanized products.",
-			"aliases": ["Tata Steel", "TATASTEEL"],
-			"related_companies": ["IN_SAIL", "IN_JSWSTEEL", "IN_JSPL", "IN_TCS"]
-		},
-		{
-			"id": "US_APD",
-			"name": "Air Products and Chemicals",
-			"ticker": "APD",
-			"sector": "Materials",
-			"market": "NYSE",
-			"description": "Air Products provides atmospheric gases, process and specialty gases, equipment, and services worldwide.",
-			"aliases": ["Air Products", "APD"],
-			"related_companies": ["US_LIN", "US_PPX", "US_PPG", "US_EMN"]
-		},
-		{
-			"id": "US_ECL",
-			"name": "Ecolab Inc.",
-			"ticker": "ECL",
-			"sector": "Materials",
-			"market": "NYSE",
-			"description": "Ecolab provides water, hygiene, and infection prevention solutions and services worldwide.",
-			"aliases": ["Ecolab", "ECL"],
-			"related_companies": ["US_PPX", "US_APD", "US_DOW", "US_LYB"]
-		},
-		{
-			"id": "US_GOOGL",
-			"name": "Alphabet Inc.",
-			"ticker": "GOOGL",
-			"sector": "Communication Services",
-			"market": "NASDAQ",
-			"description": "Alphabet Inc. is a holding company that operates Google and other businesses.",
-			"aliases": ["Google", "Alphabet", "GOOGL", "GOOG", "YouTube", "Android"],
-			"related_companies": ["US_AAPL", "US_MSFT", "US_META", "US_AMZN"]
-		},
-		{
-			"id": "US_META",
-			"name": "Meta Platforms Inc.",
-			"ticker": "META",
-			"sector": "Communication Services",
-			"market": "NASDAQ",
-			"description": "Meta Platforms Inc. operates Facebook, Instagram, WhatsApp, and develops metaverse technologies.",
-			"aliases": ["Meta", "Facebook", "META", "Instagram", "WhatsApp"],
-			"related_companies": ["US_GOOGL", "US_SNAP", "US_PINS", "US_TWTR"]
-		},
-		{
-			"id": "US_NFLX",
-			"name": "Netflix Inc.",
-			"ticker": "NFLX",
-			"sector": "Communication Services",
-			"market": "NASDAQ",
-			"description": "Netflix provides entertainment services including TV series, films, and games across various genres and languages.",
-			"aliases": ["Netflix", "NFLX"],
-			"related_companies": ["US_DIS", "US_AMZN", "US_CMCSA", "US_T"]
-		},
-		{
-			"id": "IN_BHARTIARTL",
-			"name": "Bharti Airtel",
-			"ticker": "BHARTIARTL",
-			"sector": "Communication Services",
-			"market": "NSE",
-			"description": "Bharti Airtel is an Indian multinational telecommunications services company.",
-			"aliases": ["Airtel", "Bharti Airtel", "BHARTIARTL"],
-			"related_companies": ["IN_RELIANCE", "IN_IDEA", "IN_TATACOMM"]
-		},
-		{
-			"id": "US_DIS",
-			"name": "Walt Disney Company",
-			"ticker": "DIS",
-			"sector": "Communication Services",
-			"market": "NYSE",
-			"description": "Disney operates as an entertainment company worldwide through media networks, parks and resorts, and studio entertainment.",
-			"aliases": ["Disney", "DIS", "Walt Disney", "Marvel", "Star Wars"],
-			"related_companies": ["US_NFLX", "US_CMCSA", "US_AMZN", "US_WBD"]
-		},
-		{
-			"id": "US_NEE",
-			"name": "NextEra Energy",
-			"ticker": "NEE",
-			"sector": "Utilities",
-			"market": "NYSE",
-			"description": "NextEra Energy generates, transmits, and distributes electric energy through renewable and clean energy sources.",
-			"aliases": ["NextEra", "NEE", "Florida Power & Light"],
-			"related_companies": ["US_DUK", "US_SO", "US_EXC", "US_AEP"]
-		},
-		{
-			"id": "US_DUK",
-			"name": "Duke Energy Corporation",
-			"ticker": "DUK",
-			"sector": "Utilities",
-			"market": "NYSE",
-			"description": "Duke Energy operates as an energy company in the US through electric utilities and infrastructure, and gas utilities.",
-			"aliases": ["Duke Energy", "DUK"],
-			"related_companies": ["US_NEE", "US_SO", "US_EXC", "US_AEP"]
-		},
-		{
-			"id": "IN_TATAPOWER",
-			"name": "Tata Power Company",
-			"ticker": "TATAPOWER",
-			"sector": "Utilities",
-			"market": "NSE",
-			"description": "Tata Power generates, transmits, and distributes electricity in India through thermal, hydro, solar, and wind power.",
-			"aliases": ["Tata Power", "TATAPOWER"],
-			"related_companies": ["IN_NTPC", "IN_POWERGRID", "IN_ADANIGREEN", "IN_TCS"]
-		},
-		{
-			"id": "IN_NTPC",
-			"name": "NTPC Limited",
-			"ticker": "NTPC",
-			"sector": "Utilities",
-			"market": "NSE",
-			"description": "NTPC generates and sells electricity to state-owned power distribution companies in India.",
-			"aliases": ["NTPC", "National Thermal Power Corporation"],
-			"related_companies": ["IN_TATAPOWER", "IN_POWERGRID", "IN_ADANIGREEN", "IN_SJVN"]
-		},
-		{
-			"id": "US_AWK",
-			"name": "American Water Works",
-			"ticker": "AWK",
-			"sector": "Utilities",
-			"market": "NYSE",
-			"description": "American Water Works provides water and wastewater services in the United States and Canada.",
-			"aliases": ["American Water", "AWK"],
-			"related_companies": ["US_WTRG", "US_AWR", "US_CWT", "US_SJW"]
-		},
-		{
-			"id": "US_PLTR",
-			"name": "Palantir Technologies",
-			"ticker": "PLTR",
-			"sector": "Defence",
-			"market": "NYSE",
-			"description": "Palantir builds and deploys software platforms for the intelligence community to assist in counterterrorism investigations and operations.",
-			"aliases": ["Palantir", "PLTR"],
-			"related_companies": ["US_LMT", "US_BA", "US_NOC", "US_RTN"]
-		},
-		{
-			"id": "US_LMT",
-			"name": "Lockheed Martin Corporation",
-			"ticker": "LMT",
-			"sector": "Defence",
-			"market": "NYSE",
-			"description": "Lockheed Martin researches, designs, develops, manufactures, and integrates advanced technology systems for defense and commercial applications.",
-			"aliases": ["Lockheed Martin", "LMT", "Lockheed"],
-			"related_companies": ["US_BA", "US_NOC", "US_GD", "US_RTN"]
-		},
-		{
-			"id": "US_NOC",
-			"name": "Northrop Grumman Corporation",
-			"ticker": "NOC",
-			"sector": "Defence",
-			"market": "NYSE",
-			"description": "Northrop Grumman provides systems, products, and solutions in aerospace, electronics, information systems, and technical services.",
-			"aliases": ["Northrop Grumman", "NOC", "Northrop"],
-			"related_companies": ["US_LMT", "US_BA", "US_GD", "US_RTN"]
-		},
-		{
-			"id": "IN_HAL",
-			"name": "Hindustan Aeronautics Limited",
-			"ticker": "HAL",
-			"sector": "Defence",
-			"market": "NSE",
-			"description": "HAL designs, develops, manufactures, repairs, and overhauls aircraft, helicopters, engines, and related systems.",
-			"aliases": ["HAL", "Hindustan Aeronautics"],
-			"related_companies": ["IN_BEL", "IN_BDL", "IN_MDL", "IN_ADANI"]
-		},
-		{
-			"id": "US_GD",
-			"name": "General Dynamics Corporation",
-			"ticker": "GD",
-			"sector": "Defence",
-			"market": "NYSE",
-			"description": "General Dynamics offers aerospace and defense products and services including business aviation, combat vehicles, and weapons systems.",
-			"aliases": ["General Dynamics", "GD", "Gulfstream"],
-			"related_companies": ["US_LMT", "US_NOC", "US_BA", "US_RTN"]
-		},
-		{
-			"id": "US_AMT",
-			"name": "American Tower Corporation",
-			"ticker": "AMT",
-			"sector": "Real Estate",
-			"market": "NYSE",
-			"description": "American Tower owns, operates, and develops multitenant communications real estate including wireless communications towers.",
-			"aliases": ["American Tower", "AMT"],
-			"related_companies": ["US_CCI", "US_SBAC", "US_COR", "US_PLDT"]
-		},
-		{
-			"id": "US_PLD",
-			"name": "Prologis Inc.",
-			"ticker": "PLD",
-			"sector": "Real Estate",
-			"market": "NYSE",
-			"description": "Prologis owns, operates, and develops industrial real estate including distribution centers and warehouses worldwide.",
-			"aliases": ["Prologis", "PLD"],
-			"related_companies": ["US_DRE", "US_EGP", "US_PSA", "US_SPG"]
-		},
-		{
-			"id": "IN_DLF",
-			"name": "DLF Limited",
-			"ticker": "DLF",
-			"sector": "Real Estate",
-			"market": "NSE",
-			"description": "DLF is engaged in the business of colonization, real estate development, and construction in India.",
-			"aliases": ["DLF", "DLF Ltd"],
-			"related_companies": ["IN_SOBHA", "IN_GODREJPROP", "IN_BRIGADE", "IN_INDIA"]
-		},
-		{
-			"id": "US_SPG",
-			"name": "Simon Property Group",
-			"ticker": "SPG",
-			"sector": "Real Estate",
-			"market": "NYSE",
-			"description": "Simon Property Group owns, develops, and manages retail real estate properties including malls, outlets, and community centers.",
-			"aliases": ["Simon Property", "SPG", "Simon"],
-			"related_companies": ["US_MAC", "US_GGP", "US_SKX", "US_TCO"]
-		},
-		{
-			"id": "US_EQR",
-			"name": "Equity Residential",
-			"ticker": "EQR",
-			"sector": "Real Estate",
-			"market": "NYSE",
-			"description": "Equity Residential focuses on the acquisition, development, and management of apartment properties in the US.",
-			"aliases": ["Equity Residential", "EQR"],
-			"related_companies": ["US_AVB", "US_ESS", "US_UDR", "US_MAA"]
-		}
-	]
+"version": "1.3",
+"last_updated": "2025-12-04T00:00:00Z",
+"companies": [
+{
+"id": "IN_INFOSYS",
+"name": "Infosys Limited",
+"ticker": "INFY",
+"sector": "Information Technology",
+"market": "NSE",
+"description": "Infosys is an Indian multinational IT services and consulting company headquartered in Bangalore. It provides business consulting, technology, engineering, and outsourcing services.",
+"aliases": ["Infosys", "INFY", "Infy", "Infosys Ltd"],
+"related_companies": ["IN_TCS", "IN_WIPRO", "IN_HCLTECH", "IN_TECHM"]
+},
+{
+"id": "IN_TCS",
+"name": "Tata Consultancy Services",
+"ticker": "TCS",
+"sector": "Information Technology",
+"market": "NSE",
+"description": "TCS is an Indian multinational IT services and consulting company. Part of the Tata Group, it is one of the largest IT services companies globally.",
+"aliases": ["TCS", "Tata Consultancy", "Tata CS", "Tata Consultancy Services"],
+"related_companies": ["IN_INFOSYS", "IN_WIPRO", "IN_HCLTECH", "IN_TATAMOTORS"]
+},
+{
+"id": "US_IBM",
+"name": "International Business Machines",
+"ticker": "IBM",
+"sector": "Information Technology",
+"market": "NYSE",
+"description": "IBM provides integrated solutions and services worldwide through hybrid cloud, AI, consulting, and IT infrastructure.",
+"aliases": ["IBM", "International Business Machines", "Big Blue"],
+"related_companies": ["US_MSFT", "US_ORCL", "US_ACN", "US_CRM"]
+},
+{
+"id": "US_ORCL",
+"name": "Oracle Corporation",
+"ticker": "ORCL",
+"sector": "Information Technology",
+"market": "NYSE",
+"description": "Oracle provides products and services that address enterprise information technology environments worldwide.",
+"aliases": ["Oracle", "ORCL", "Oracle Corp"],
+"related_companies": ["US_MSFT", "US_IBM", "US_SAP", "US_CRM"]
+},
+{
+"id": "US_CRM",
+"name": "Salesforce Inc.",
+"ticker": "CRM",
+"sector": "Information Technology",
+"market": "NYSE",
+"description": "Salesforce provides customer relationship management software and applications focused on sales, customer service, marketing automation, and more.",
+"aliases": ["Salesforce", "CRM", "Sales Cloud", "Tableau"],
+"related_companies": ["US_MSFT", "US_ORCL", "US_ADBE", "US_WDAY"]
+},
+{
+"id": "US_ADBE",
+"name": "Adobe Inc.",
+"ticker": "ADBE",
+"sector": "Information Technology",
+"market": "NASDAQ",
+"description": "Adobe provides digital marketing and media solutions worldwide through Creative Cloud, Document Cloud, and Experience Cloud.",
+"aliases": ["Adobe", "ADBE", "Photoshop", "PDF", "Creative Cloud"],
+"related_companies": ["US_CRM", "US_NOW", "US_MSFT", "US_SHOP"]
+},
+{
+"id": "IN_HDFC",
+"name": "HDFC Bank",
+"ticker": "HDFCBANK",
+"sector": "Financial Services",
+"market": "NSE",
+"description": "HDFC Bank is an Indian banking and financial services company. One of the largest private sector banks in India.",
+"aliases": ["HDFC", "HDFC Bank", "HDFCBANK"],
+"related_companies": ["IN_ICICI", "IN_SBI", "IN_KOTAK", "IN_AXISBANK"]
+},
+{
+"id": "US_JPM",
+"name": "JPMorgan Chase & Co.",
+"ticker": "JPM",
+"sector": "Financial Services",
+"market": "NYSE",
+"description": "JPMorgan Chase is an American multinational investment bank and financial services company.",
+"aliases": ["JPMorgan", "JP Morgan", "JPM", "Chase"],
+"related_companies": ["US_BAC", "US_GS", "US_MS", "US_C"]
+},
+{
+"id": "US_BAC",
+"name": "Bank of America",
+"ticker": "BAC",
+"sector": "Financial Services",
+"market": "NYSE",
+"description": "Bank of America provides banking and financial products and services for individuals, businesses, and institutions.",
+"aliases": ["Bank of America", "BAC", "BofA"],
+"related_companies": ["US_JPM", "US_WFC", "US_C", "US_GS"]
+},
+{
+"id": "US_GS",
+"name": "Goldman Sachs Group",
+"ticker": "GS",
+"sector": "Financial Services",
+"market": "NYSE",
+"description": "Goldman Sachs is a global investment banking, securities, and investment management firm.",
+"aliases": ["Goldman Sachs", "GS", "Goldman"],
+"related_companies": ["US_MS", "US_JPM", "US_MorganStanley", "US_BAC"]
+},
+{
+"id": "US_BLK",
+"name": "BlackRock Inc.",
+"ticker": "BLK",
+"sector": "Financial Services",
+"market": "NYSE",
+"description": "BlackRock is a global investment management corporation providing investment and technology services.",
+"aliases": ["BlackRock", "BLK", "iShares"],
+"related_companies": ["US_V", "US_MA", "US_SCHW", "US_MS"]
+},
+{
+"id": "US_JNJ",
+"name": "Johnson & Johnson",
+"ticker": "JNJ",
+"sector": "Healthcare",
+"market": "NYSE",
+"description": "Johnson & Johnson researches, develops, manufactures, and sells healthcare products worldwide.",
+"aliases": ["Johnson & Johnson", "JNJ", "J&J"],
+"related_companies": ["US_PFE", "US_MRK", "US_ABT", "US_LLY"]
+},
+{
+"id": "US_PFE",
+"name": "Pfizer Inc.",
+"ticker": "PFE",
+"sector": "Healthcare",
+"market": "NYSE",
+"description": "Pfizer discovers, develops, manufactures, and sells healthcare products including medicines and vaccines.",
+"aliases": ["Pfizer", "PFE"],
+"related_companies": ["US_JNJ", "US_MRK", "US_ABT", "US_BNTX"]
+},
+{
+"id": "US_LLY",
+"name": "Eli Lilly and Company",
+"ticker": "LLY",
+"sector": "Healthcare",
+"market": "NYSE",
+"description": "Eli Lilly discovers, develops, manufactures, and sells pharmaceutical products worldwide.",
+"aliases": ["Eli Lilly", "LLY", "Lilly"],
+"related_companies": ["US_NVO", "US_JNJ", "US_PFE", "US_MRK"]
+},
+{
+"id": "US_UNH",
+"name": "UnitedHealth Group",
+"ticker": "UNH",
+"sector": "Healthcare",
+"market": "NYSE",
+"description": "UnitedHealth Group offers healthcare products and services through UnitedHealthcare and Optum businesses.",
+"aliases": ["UnitedHealth", "UNH", "UnitedHealthcare", "Optum"],
+"related_companies": ["US_ANTM", "US_CI", "US_HUM", "US_CNC"]
+},
+{
+"id": "IN_SUNPHARMA",
+"name": "Sun Pharmaceutical Industries",
+"ticker": "SUNPHARMA",
+"sector": "Healthcare",
+"market": "NSE",
+"description": "Sun Pharma manufactures and sells pharmaceutical formulations and active pharmaceutical ingredients globally.",
+"aliases": ["Sun Pharma", "SUNPHARMA", "Sun Pharmaceutical"],
+"related_companies": ["IN_DRREDDY", "IN_BIOCON", "IN_CIPLA", "IN_LUPIN"]
+},
+{
+"id": "US_PG",
+"name": "Procter & Gamble",
+"ticker": "PG",
+"sector": "Consumer Staples",
+"market": "NYSE",
+"description": "P&G provides branded consumer packaged goods worldwide across fabric & home care, baby & family care, and more.",
+"aliases": ["Procter & Gamble", "PG", "P&G", "Tide", "Pampers"],
+"related_companies": ["US_UL", "US_CL", "US_KO", "US_PEP"]
+},
+{
+"id": "IN_NESTLE",
+"name": "Nestlé India",
+"ticker": "NESTLEIND",
+"sector": "Consumer Staples",
+"market": "NSE",
+"description": "Nestlé India manufactures and sells food products including milk products, beverages, prepared dishes, and chocolates.",
+"aliases": ["Nestle", "NESTLEIND", "Nestlé", "Maggi", "Nescafe"],
+"related_companies": ["IN_BRITANNIA", "IN_ITC", "IN_HUL", "IN_DABUR"]
+},
+{
+"id": "US_KO",
+"name": "Coca-Cola Company",
+"ticker": "KO",
+"sector": "Consumer Staples",
+"market": "NYSE",
+"description": "Coca-Cola manufactures, markets, and sells non-alcoholic beverages worldwide.",
+"aliases": ["Coca-Cola", "KO", "Coke"],
+"related_companies": ["US_PEP", "US_KDP", "US_MCD", "US_SBUX"]
+},
+{
+"id": "US_WMT",
+"name": "Walmart Inc.",
+"ticker": "WMT",
+"sector": "Consumer Staples",
+"market": "NYSE",
+"description": "Walmart operates retail stores, supermarkets, hypermarkets, warehouse clubs, and e-commerce websites worldwide.",
+"aliases": ["Walmart", "WMT"],
+"related_companies": ["US_TGT", "US_COST", "US_AMZN", "US_KR"]
+},
+{
+"id": "IN_ITC",
+"name": "ITC Limited",
+"ticker": "ITC",
+"sector": "Consumer Staples",
+"market": "NSE",
+"description": "ITC operates in FMCG, hotels, paperboards, packaging, and agri-business with diversified presence.",
+"aliases": ["ITC", "ITC Ltd"],
+"related_companies": ["IN_HUL", "IN_NESTLEIND", "IN_BRITANNIA", "IN_DABUR"]
+},
+{
+"id": "US_TSLA",
+"name": "Tesla Inc.",
+"ticker": "TSLA",
+"sector": "Consumer Discretionary",
+"market": "NASDAQ",
+"description": "Tesla designs, develops, manufactures, and sells electric vehicles and energy storage systems.",
+"aliases": ["Tesla", "TSLA", "Elon Musk", "Model S", "Model 3", "Cybertruck"],
+"related_companies": ["US_RIVN", "US_LCID", "US_F", "US_GM", "US_NIO"]
+},
+{
+"id": "IN_TATAMOTORS",
+"name": "Tata Motors",
+"ticker": "TATAMOTORS",
+"sector": "Consumer Discretionary",
+"market": "NSE",
+"description": "Tata Motors is an Indian multinational automotive manufacturing company. Part of the Tata Group.",
+"aliases": ["Tata Motors", "TATAMOTORS", "Tata Auto", "JLR", "Jaguar Land Rover"],
+"related_companies": ["IN_MARUTI", "IN_MNM", "IN_EICHERMOT", "IN_TCS"]
+},
+{
+"id": "US_AMZN",
+"name": "Amazon.com Inc.",
+"ticker": "AMZN",
+"sector": "Consumer Discretionary",
+"market": "NASDAQ",
+"description": "Amazon.com Inc. engages in retail and cloud computing services through AWS.",
+"aliases": ["Amazon", "AMZN", "AWS", "Prime"],
+"related_companies": ["US_MSFT", "US_GOOGL", "US_WMT", "US_SHOP"]
+},
+{
+"id": "US_NKE",
+"name": "Nike Inc.",
+"ticker": "NKE",
+"sector": "Consumer Discretionary",
+"market": "NYSE",
+"description": "Nike designs, develops, markets, and sells athletic footwear, apparel, equipment, and accessories worldwide.",
+"aliases": ["Nike", "NKE", "Jordan", "Air Jordan"],
+"related_companies": ["US_ADDYY", "US_LULU", "US_UA", "US_DKS"]
+},
+{
+"id": "US_SBUX",
+"name": "Starbucks Corporation",
+"ticker": "SBUX",
+"sector": "Consumer Discretionary",
+"market": "NASDAQ",
+"description": "Starbucks operates as a roaster, marketer, and retailer of specialty coffee worldwide.",
+"aliases": ["Starbucks", "SBUX"],
+"related_companies": ["US_MCD", "US_DNUT", "US_LUCK", "US_CMG"]
+},
+{
+"id": "US_XOM",
+"name": "Exxon Mobil Corporation",
+"ticker": "XOM",
+"sector": "Energy",
+"market": "NYSE",
+"description": "Exxon Mobil explores for and produces crude oil and natural gas globally, and manufactures petroleum products.",
+"aliases": ["Exxon", "Exxon Mobil", "XOM", "Mobil"],
+"related_companies": ["US_CVX", "US_SHEL", "US_BP", "US_TTE"]
+},
+{
+"id": "US_CVX",
+"name": "Chevron Corporation",
+"ticker": "CVX",
+"sector": "Energy",
+"market": "NYSE",
+"description": "Chevron engages in integrated energy, chemicals, and petroleum operations worldwide.",
+"aliases": ["Chevron", "CVX"],
+"related_companies": ["US_XOM", "US_SHEL", "US_BP", "US_COP"]
+},
+{
+"id": "IN_RELIANCE",
+"name": "Reliance Industries",
+"ticker": "RELIANCE",
+"sector": "Energy",
+"market": "NSE",
+"description": "Reliance Industries is an Indian multinational conglomerate. Businesses include energy, petrochemicals, retail, and telecommunications.",
+"aliases": ["Reliance", "RIL", "Reliance Industries", "Jio"],
+"related_companies": ["IN_ADANI", "IN_TATA", "IN_BHARTIARTL"]
+},
+{
+"id": "US_SHEL",
+"name": "Shell plc",
+"ticker": "SHEL",
+"sector": "Energy",
+"market": "NYSE",
+"description": "Shell is an international energy company with expertise in exploration, production, refining and marketing of oil and natural gas.",
+"aliases": ["Shell", "SHEL", "Royal Dutch Shell"],
+"related_companies": ["US_XOM", "US_CVX", "US_BP", "US_TTE"]
+},
+{
+"id": "IN_ONGC",
+"name": "Oil and Natural Gas Corporation",
+"ticker": "ONGC",
+"sector": "Energy",
+"market": "NSE",
+"description": "ONGC is an Indian multinational oil and gas company engaged in exploration and production of crude oil and natural gas.",
+"aliases": ["ONGC", "Oil and Natural Gas Corporation"],
+"related_companies": ["IN_RELIANCE", "IN_IOC", "IN_GAIL", "IN_HPCL"]
+},
+{
+"id": "US_BA",
+"name": "Boeing Company",
+"ticker": "BA",
+"sector": "Industrials",
+"market": "NYSE",
+"description": "Boeing designs, develops, manufactures, sells, and supports commercial jetliners, military aircraft, satellites, and more.",
+"aliases": ["Boeing", "BA"],
+"related_companies": ["US_AIR", "US_LMT", "US_GD", "US_RTN"]
+},
+{
+"id": "US_CAT",
+"name": "Caterpillar Inc.",
+"ticker": "CAT",
+"sector": "Industrials",
+"market": "NYSE",
+"description": "Caterpillar manufactures and sells construction, mining, and industrial equipment worldwide.",
+"aliases": ["Caterpillar", "CAT"],
+"related_companies": ["US_DE", "US_CNHI", "US_GE", "US_MMM"]
+},
+{
+"id": "US_GE",
+"name": "General Electric Company",
+"ticker": "GE",
+"sector": "Industrials",
+"market": "NYSE",
+"description": "GE operates as a high-tech industrial company worldwide through aviation, power, renewable energy, and digital businesses.",
+"aliases": ["General Electric", "GE"],
+"related_companies": ["US_SIEGY", "US_ABB", "US_HON", "US_MMM"]
+},
+{
+"id": "IN_LT",
+"name": "Larsen & Toubro",
+"ticker": "LT",
+"sector": "Industrials",
+"market": "NSE",
+"description": "L&T is an Indian multinational engaged in technology, engineering, construction, and manufacturing.",
+"aliases": ["L&T", "Larsen & Toubro", "LT"],
+"related_companies": ["IN_BHEL", "IN_SIEMENS", "IN_ABB", "IN_ADANIPORTS"]
+},
+{
+"id": "US_UPS",
+"name": "United Parcel Service",
+"ticker": "UPS",
+"sector": "Industrials",
+"market": "NYSE",
+"description": "UPS provides letter and package delivery, specialized transportation, logistics, and financial services.",
+"aliases": ["UPS", "United Parcel Service"],
+"related_companies": ["US_FDX", "US_DHL", "US_AMZN", "US_USPS"]
+},
+{
+"id": "US_BHP",
+"name": "BHP Group Limited",
+"ticker": "BHP",
+"sector": "Materials",
+"market": "NYSE",
+"description": "BHP engages in the natural resources exploration, development, and production worldwide including iron ore, copper, and more.",
+"aliases": ["BHP", "BHP Group", "Broken Hill Proprietary"],
+"related_companies": ["US_RIO", "US_VALE", "US_FCX", "US_GLNCY"]
+},
+{
+"id": "US_RIO",
+"name": "Rio Tinto Group",
+"ticker": "RIO",
+"sector": "Materials",
+"market": "NYSE",
+"description": "Rio Tinto engages in exploring, mining, and processing mineral resources worldwide including aluminum and iron ore.",
+"aliases": ["Rio Tinto", "RIO"],
+"related_companies": ["US_BHP", "US_VALE", "US_FCX", "US_AA"]
+},
+{
+"id": "IN_TATASTEEL",
+"name": "Tata Steel Limited",
+"ticker": "TATASTEEL",
+"sector": "Materials",
+"market": "NSE",
+"description": "Tata Steel manufactures and sells steel products worldwide including hot rolled, cold rolled, and galvanized products.",
+"aliases": ["Tata Steel", "TATASTEEL"],
+"related_companies": ["IN_SAIL", "IN_JSWSTEEL", "IN_JSPL", "IN_TCS"]
+},
+{
+"id": "US_APD",
+"name": "Air Products and Chemicals",
+"ticker": "APD",
+"sector": "Materials",
+"market": "NYSE",
+"description": "Air Products provides atmospheric gases, process and specialty gases, equipment, and services worldwide.",
+"aliases": ["Air Products", "APD"],
+"related_companies": ["US_LIN", "US_PPX", "US_PPG", "US_EMN"]
+},
+{
+"id": "US_ECL",
+"name": "Ecolab Inc.",
+"ticker": "ECL",
+"sector": "Materials",
+"market": "NYSE",
+"description": "Ecolab provides water, hygiene, and infection prevention solutions and services worldwide.",
+"aliases": ["Ecolab", "ECL"],
+"related_companies": ["US_PPX", "US_APD", "US_DOW", "US_LYB"]
+},
+{
+"id": "US_GOOGL",
+"name": "Alphabet Inc.",
+"ticker": "GOOGL",
+"sector": "Communication Services",
+"market": "NASDAQ",
+"description": "Alphabet Inc. is a holding company that operates Google and other businesses.",
+"aliases": ["Google", "Alphabet", "GOOGL", "GOOG", "YouTube", "Android"],
+"related_companies": ["US_AAPL", "US_MSFT", "US_META", "US_AMZN"]
+},
+{
+"id": "US_META",
+"name": "Meta Platforms Inc.",
+"ticker": "META",
+"sector": "Communication Services",
+"market": "NASDAQ",
+"description": "Meta Platforms Inc. operates Facebook, Instagram, WhatsApp, and develops metaverse technologies.",
+"aliases": ["Meta", "Facebook", "META", "Instagram", "WhatsApp"],
+"related_companies": ["US_GOOGL", "US_SNAP", "US_PINS", "US_TWTR"]
+},
+{
+"id": "US_NFLX",
+"name": "Netflix Inc.",
+"ticker": "NFLX",
+"sector": "Communication Services",
+"market": "NASDAQ",
+"description": "Netflix provides entertainment services including TV series, films, and games across various genres and languages.",
+"aliases": ["Netflix", "NFLX"],
+"related_companies": ["US_DIS", "US_AMZN", "US_CMCSA", "US_T"]
+},
+{
+"id": "IN_BHARTIARTL",
+"name": "Bharti Airtel",
+"ticker": "BHARTIARTL",
+"sector": "Communication Services",
+"market": "NSE",
+"description": "Bharti Airtel is an Indian multinational telecommunications services company.",
+"aliases": ["Airtel", "Bharti Airtel", "BHARTIARTL"],
+"related_companies": ["IN_RELIANCE", "IN_IDEA", "IN_TATACOMM"]
+},
+{
+"id": "US_DIS",
+"name": "Walt Disney Company",
+"ticker": "DIS",
+"sector": "Communication Services",
+"market": "NYSE",
+"description": "Disney operates as an entertainment company worldwide through media networks, parks and resorts, and studio entertainment.",
+"aliases": ["Disney", "DIS", "Walt Disney", "Marvel", "Star Wars"],
+"related_companies": ["US_NFLX", "US_CMCSA", "US_AMZN", "US_WBD"]
+},
+{
+"id": "US_NEE",
+"name": "NextEra Energy",
+"ticker": "NEE",
+"sector": "Utilities",
+"market": "NYSE",
+"description": "NextEra Energy generates, transmits, and distributes electric energy through renewable and clean energy sources.",
+"aliases": ["NextEra", "NEE", "Florida Power & Light"],
+"related_companies": ["US_DUK", "US_SO", "US_EXC", "US_AEP"]
+},
+{
+"id": "US_DUK",
+"name": "Duke Energy Corporation",
+"ticker": "DUK",
+"sector": "Utilities",
+"market": "NYSE",
+"description": "Duke Energy operates as an energy company in the US through electric utilities and infrastructure, and gas utilities.",
+"aliases": ["Duke Energy", "DUK"],
+"related_companies": ["US_NEE", "US_SO", "US_EXC", "US_AEP"]
+},
+{
+"id": "IN_TATAPOWER",
+"name": "Tata Power Company",
+"ticker": "TATAPOWER",
+"sector": "Utilities",
+"market": "NSE",
+"description": "Tata Power generates, transmits, and distributes electricity in India through thermal, hydro, solar, and wind power.",
+"aliases": ["Tata Power", "TATAPOWER"],
+"related_companies": ["IN_NTPC", "IN_POWERGRID", "IN_ADANIGREEN", "IN_TCS"]
+},
+{
+"id": "IN_NTPC",
+"name": "NTPC Limited",
+"ticker": "NTPC",
+"sector": "Utilities",
+"market": "NSE",
+"description": "NTPC generates and sells electricity to state-owned power distribution companies in India.",
+"aliases": ["NTPC", "National Thermal Power Corporation"],
+"related_companies": ["IN_TATAPOWER", "IN_POWERGRID", "IN_ADANIGREEN", "IN_SJVN"]
+},
+{
+"id": "US_AWK",
+"name": "American Water Works",
+"ticker": "AWK",
+"sector": "Utilities",
+"market": "NYSE",
+"description": "American Water Works provides water and wastewater services in the United States and Canada.",
+"aliases": ["American Water", "AWK"],
+"related_companies": ["US_WTRG", "US_AWR", "US_CWT", "US_SJW"]
+},
+{
+"id": "US_PLTR",
+"name": "Palantir Technologies",
+"ticker": "PLTR",
+"sector": "Defence",
+"market": "NYSE",
+"description": "Palantir builds and deploys software platforms for the intelligence community to assist in counterterrorism investigations and operations.",
+"aliases": ["Palantir", "PLTR"],
+"related_companies": ["US_LMT", "US_BA", "US_NOC", "US_RTN"]
+},
+{
+"id": "US_LMT",
+"name": "Lockheed Martin Corporation",
+"ticker": "LMT",
+"sector": "Defence",
+"market": "NYSE",
+"description": "Lockheed Martin researches, designs, develops, manufactures, and integrates advanced technology systems for defense and commercial applications.",
+"aliases": ["Lockheed Martin", "LMT", "Lockheed"],
+"related_companies": ["US_BA", "US_NOC", "US_GD", "US_RTN"]
+},
+{
+"id": "US_NOC",
+"name": "Northrop Grumman Corporation",
+"ticker": "NOC",
+"sector": "Defence",
+"market": "NYSE",
+"description": "Northrop Grumman provides systems, products, and solutions in aerospace, electronics, information systems, and technical services.",
+"aliases": ["Northrop Grumman", "NOC", "Northrop"],
+"related_companies": ["US_LMT", "US_BA", "US_GD", "US_RTN"]
+},
+{
+"id": "IN_HAL",
+"name": "Hindustan Aeronautics Limited",
+"ticker": "HAL",
+"sector": "Defence",
+"market": "NSE",
+"description": "HAL designs, develops, manufactures, repairs, and overhauls aircraft, helicopters, engines, and related systems.",
+"aliases": ["HAL", "Hindustan Aeronautics"],
+"related_companies": ["IN_BEL", "IN_BDL", "IN_MDL", "IN_ADANI"]
+},
+{
+"id": "US_GD",
+"name": "General Dynamics Corporation",
+"ticker": "GD",
+"sector": "Defence",
+"market": "NYSE",
+"description": "General Dynamics offers aerospace and defense products and services including business aviation, combat vehicles, and weapons systems.",
+"aliases": ["General Dynamics", "GD", "Gulfstream"],
+"related_companies": ["US_LMT", "US_NOC", "US_BA", "US_RTN"]
+},
+{
+"id": "US_AMT",
+"name": "American Tower Corporation",
+"ticker": "AMT",
+"sector": "Real Estate",
+"market": "NYSE",
+"description": "American Tower owns, operates, and develops multitenant communications real estate including wireless communications towers.",
+"aliases": ["American Tower", "AMT"],
+"related_companies": ["US_CCI", "US_SBAC", "US_COR", "US_PLDT"]
+},
+{
+"id": "US_PLD",
+"name": "Prologis Inc.",
+"ticker": "PLD",
+"sector": "Real Estate",
+"market": "NYSE",
+"description": "Prologis owns, operates, and develops industrial real estate including distribution centers and warehouses worldwide.",
+"aliases": ["Prologis", "PLD"],
+"related_companies": ["US_DRE", "US_EGP", "US_PSA", "US_SPG"]
+},
+{
+"id": "IN_DLF",
+"name": "DLF Limited",
+"ticker": "DLF",
+"sector": "Real Estate",
+"market": "NSE",
+"description": "DLF is engaged in the business of colonization, real estate development, and construction in India.",
+"aliases": ["DLF", "DLF Ltd"],
+"related_companies": ["IN_SOBHA", "IN_GODREJPROP", "IN_BRIGADE", "IN_INDIA"]
+},
+{
+"id": "US_SPG",
+"name": "Simon Property Group",
+"ticker": "SPG",
+"sector": "Real Estate",
+"market": "NYSE",
+"description": "Simon Property Group owns, develops, and manages retail real estate properties including malls, outlets, and community centers.",
+"aliases": ["Simon Property", "SPG", "Simon"],
+"related_companies": ["US_MAC", "US_GGP", "US_SKX", "US_TCO"]
+},
+{
+"id": "US_EQR",
+"name": "Equity Residential",
+"ticker": "EQR",
+"sector": "Real Estate",
+"market": "NYSE",
+"description": "Equity Residential focuses on the acquisition, development, and management of apartment properties in the US.",
+"aliases": ["Equity Residential", "EQR"],
+"related_companies": ["US_AVB", "US_ESS", "US_UDR", "US_MAA"]
+},
+{
+"id": "IN_ICICI",
+"name": "ICICI Bank",
+"ticker": "ICICIBANK",
+"sector": "Financial Services",
+"market": "NSE",
+"description": "ICICI Bank is a leading private sector bank in India offering a wide range of banking products and financial services to corporate and retail customers through a variety of delivery channels and through its group companies.",
+"aliases": ["ICICI", "ICICIBANK"],
+"related_companies": ["IN_HDFC", "IN_SBI", "IN_KOTAK", "IN_AXISBANK"]
+},
+{
+"id": "IN_SBI",
+"name": "State Bank of India",
+"ticker": "SBIN",
+"sector": "Financial Services",
+"market": "NSE",
+"description": "State Bank of India (SBI) is the largest public sector bank in India offering banking and financial services across retail, corporate, and institutional segments.",
+"aliases": ["SBI", "State Bank", "SBIN"],
+"related_companies": ["IN_ICICI", "IN_HDFC", "IN_AXISBANK", "IN_KOTAK"]
+},
+{
+"id": "IN_AXISBANK",
+"name": "Axis Bank",
+"ticker": "AXISBANK",
+"sector": "Financial Services",
+"market": "NSE",
+"description": "Axis Bank is a major private sector bank in India providing a comprehensive suite of financial services to customers including corporate and retail banking.",
+"aliases": ["Axis Bank", "AXIS", "AXISBANK"],
+"related_companies": ["IN_ICICI", "IN_HDFC", "IN_KOTAK", "IN_SBI"]
+},
+{
+"id": "IN_KOTAK",
+"name": "Kotak Mahindra Bank",
+"ticker": "KOTAKBANK",
+"sector": "Financial Services",
+"market": "NSE",
+"description": "Kotak Mahindra Bank provides a range of banking products and financial services including commercial banking, stock broking, commodity broking and life insurance.",
+"aliases": ["Kotak", "Kotak Mahindra", "KOTAKBANK"],
+"related_companies": ["IN_HDFC", "IN_ICICI", "IN_AXISBANK", "IN_SBI"]
+},
+{
+"id": "IN_BAJFINANCE",
+"name": "Bajaj Finance",
+"ticker": "BAJFINANCE",
+"sector": "Financial Services",
+"market": "NSE",
+"description": "Bajaj Finance is a non-banking financial company (NBFC) in India providing consumer finance, SME finance, and commercial lending products.",
+"aliases": ["Bajaj Finance", "BAJFINANCE"],
+"related_companies": ["IN_HDFC", "IN_ICICI", "IN_KOTAK"]
+},
+{
+"id": "IN_ADANIPORTS",
+"name": "Adani Ports and Special Economic Zone",
+"ticker": "ADANIPORTS",
+"sector": "Industrials",
+"market": "NSE",
+"description": "Adani Ports operates a network of ports and terminals and provides logistics and port-related services across India and internationally.",
+"aliases": ["Adani Ports", "ADANIPORTS"],
+"related_companies": ["IN_ADANIENT", "IN_RELIANCE", "IN_TATAPOWER"]
+},
+{
+"id": "IN_ADANIENT",
+"name": "Adani Enterprises",
+"ticker": "ADANIENT",
+"sector": "Conglomerate",
+"market": "NSE",
+"description": "Adani Enterprises is the flagship company of the Adani Group and invests across sectors including energy, resources, logistics, agri, and more.",
+"aliases": ["Adani Enterprises", "ADANIENT"],
+"related_companies": ["IN_ADANIPORTS", "IN_ADANIGREEN", "IN_RELIANCE"]
+},
+{
+"id": "IN_ADANIGREEN",
+"name": "Adani Green Energy",
+"ticker": "ADANIGREEN",
+"sector": "Energy",
+"market": "NSE",
+"description": "Adani Green Energy is focused on renewable power generation and development of solar and wind projects across India.",
+"aliases": ["Adani Green", "ADANIGREEN"],
+"related_companies": ["IN_TATAPOWER", "IN_NTPC", "IN_RELIANCE"]
+},
+{
+"id": "IN_BAJAJAUTO",
+"name": "Bajaj Auto",
+"ticker": "BAJAJ-AUTO",
+"sector": "Consumer Discretionary",
+"market": "NSE",
+"description": "Bajaj Auto manufactures motorcycles, scooters and three-wheelers, and is a major exporter of two-wheelers from India.",
+"aliases": ["Bajaj Auto", "BAJAJ-AUTO"],
+"related_companies": ["IN_TATAMOTORS", "IN_HERO", "IN_EICHERMOT"]
+},
+{
+"id": "IN_MARUTI",
+"name": "Maruti Suzuki India",
+"ticker": "MARUTI",
+"sector": "Consumer Discretionary",
+"market": "NSE",
+"description": "Maruti Suzuki manufactures and sells passenger vehicles in India, with multiple manufacturing plants and a broad dealer network.",
+"aliases": ["Maruti", "MARUTI", "Maruti Suzuki"],
+"related_companies": ["IN_TATAMOTORS", "IN_HONDA", "IN_MAHINDRA"]
+},
+{
+"id": "IN_MAHINDRA",
+"name": "Mahindra & Mahindra",
+"ticker": "M&M",
+"sector": "Consumer Discretionary",
+"market": "NSE",
+"description": "Mahindra & Mahindra is a diversified Indian conglomerate with strong presence in utility vehicles, farm equipment and more.",
+"aliases": ["Mahindra", "M&M", "Mahindra & Mahindra"],
+"related_companies": ["IN_TATAMOTORS", "IN_MARUTI"]
+},
+{
+"id": "IN_WIPRO",
+"name": "Wipro Limited",
+"ticker": "WIPRO",
+"sector": "Information Technology",
+"market": "NSE",
+"description": "Wipro is an Indian multinational corporation that provides information technology, consulting and business process services.",
+"aliases": ["Wipro", "WIPRO"],
+"related_companies": ["IN_INFOSYS", "IN_TCS", "IN_HCLTECH", "IN_TECHM"]
+},
+{
+"id": "IN_HCLTECH",
+"name": "HCL Technologies",
+"ticker": "HCLTECH",
+"sector": "Information Technology",
+"market": "NSE",
+"description": "HCL Technologies provides IT services, including digital, engineering, and cloud services across industries.",
+"aliases": ["HCLTech", "HCL", "HCLTECH"],
+"related_companies": ["IN_INFOSYS", "IN_TCS", "IN_WIPRO"]
+},
+{
+"id": "IN_HINDUNILVR",
+"name": "Hindustan Unilever Limited",
+"ticker": "HINDUNILVR",
+"sector": "Consumer Staples",
+"market": "NSE",
+"description": "Hindustan Unilever is a major FMCG company in India with a wide portfolio across foods, personal care, and homecare.",
+"aliases": ["HUL", "Hindustan Unilever", "HINDUNILVR"],
+"related_companies": ["IN_ITC", "IN_NESTLEIND", "IN_BRITANNIA"]
+},
+{
+"id": "IN_ASIANPAINT",
+"name": "Asian Paints",
+"ticker": "ASIANPAINT",
+"sector": "Consumer Discretionary",
+"market": "NSE",
+"description": "Asian Paints is a leading paint company in India manufacturing decorative and industrial paints and coatings.",
+"aliases": ["Asian Paints", "ASIANPAINT"],
+"related_companies": ["IN_KAJARIA", "IN_SDN", "IN_FORTIS"]
+},
+{
+"id": "IN_ULTRATECH",
+"name": "UltraTech Cement",
+"ticker": "ULTRACEMCO",
+"sector": "Materials",
+"market": "NSE",
+"description": "UltraTech Cement is the largest manufacturer of grey cement, ready mix concrete and white cement in India.",
+"aliases": ["UltraTech", "ULTRACEMCO"],
+"related_companies": ["IN_AMBUJACEM", "IN_ACC", "IN_KCP"]
+},
+{
+"id": "IN_JSWSTEEL",
+"name": "JSW Steel",
+"ticker": "JSWSTEEL",
+"sector": "Materials",
+"market": "NSE",
+"description": "JSW Steel manufactures and sells steel products and provides value-added solutions for a range of industries.",
+"aliases": ["JSW Steel", "JSWSTEEL"],
+"related_companies": ["IN_TATASTEEL", "IN_JSPL", "IN_SAIL"]
+},
+{
+"id": "IN_COALINDIA",
+"name": "Coal India Limited",
+"ticker": "COALINDIA",
+"sector": "Energy",
+"market": "NSE",
+"description": "Coal India is a state-owned coal mining and refining company and the largest coal producer in the world by volume.",
+"aliases": ["Coal India", "COALINDIA"],
+"related_companies": ["IN_NTPC", "IN_POWERGRID", "IN_IOC"]
+},
+{
+"id": "IN_POWERGRID",
+"name": "Power Grid Corporation of India",
+"ticker": "POWERGRID",
+"sector": "Utilities",
+"market": "NSE",
+"description": "Power Grid is a central transmission utility that plans, transmits and operates high-voltage power transmission systems across India.",
+"aliases": ["Power Grid", "POWERGRID"],
+"related_companies": ["IN_NTPC", "IN_TATAPOWER", "IN_RELIANCE"]
+},
+{
+"id": "IN_IOC",
+"name": "Indian Oil Corporation",
+"ticker": "IOC",
+"sector": "Energy",
+"market": "NSE",
+"description": "Indian Oil is a state-owned oil and gas company involved in refining, marketing, and distribution of petroleum products.",
+"aliases": ["Indian Oil", "IOC"],
+"related_companies": ["IN_RELIANCE", "IN_BPCL", "IN_GAIL"]
+},
+{
+"id": "IN_BPCL",
+"name": "Bharat Petroleum Corporation Limited",
+"ticker": "BPCL",
+"sector": "Energy",
+"market": "NSE",
+"description": "BPCL refines crude oil and sells petroleum products and LPG in India and internationally.",
+"aliases": ["BPCL", "Bharat Petroleum"],
+"related_companies": ["IN_IOC", "IN_RELIANCE", "IN_HPCL"]
+},
+{
+"id": "IN_GAIL",
+"name": "GAIL (India) Limited",
+"ticker": "GAIL",
+"sector": "Energy",
+"market": "NSE",
+"description": "GAIL is a state-owned natural gas processing and distribution company providing gas transmission and LPG services.",
+"aliases": ["GAIL", "GAIL India"],
+"related_companies": ["IN_IOC", "IN_BPCL", "IN_RELIANCE"]
+},
+{
+"id": "IN_DRREDDY",
+"name": "Dr. Reddy's Laboratories",
+"ticker": "DRREDDY",
+"sector": "Healthcare",
+"market": "NSE",
+"description": "Dr. Reddy's Laboratories is a multinational pharmaceutical company that manufactures generic medications and conducts drug discovery.",
+"aliases": ["Dr. Reddy's", "DRREDDY"],
+"related_companies": ["IN_SUNPHARMA", "IN_CIPLA", "IN_LUPIN"]
+},
+{
+"id": "IN_CIPLA",
+"name": "Cipla Limited",
+"ticker": "CIPLA",
+"sector": "Healthcare",
+"market": "NSE",
+"description": "Cipla is a global pharmaceutical company producing a wide range of medicines and active pharmaceutical ingredients.",
+"aliases": ["Cipla", "CIPLA"],
+"related_companies": ["IN_SUNPHARMA", "IN_DRREDDY", "IN_LUPIN"]
+},
+{
+"id": "IN_BIOCON",
+"name": "Biocon Limited",
+"ticker": "BIOCON",
+"sector": "Healthcare",
+"market": "NSE",
+"description": "Biocon is a biotechnology company focused on biopharmaceuticals, biosimilars, and research for novel biologicals.",
+"aliases": ["Biocon", "BIOCON"],
+"related_companies": ["IN_SUNPHARMA", "IN_DRREDDY", "IN_CIPLA"]
+},
+{
+"id": "IN_LUPIN",
+"name": "Lupin Limited",
+"ticker": "LUPIN",
+"sector": "Healthcare",
+"market": "NSE",
+"description": "Lupin is an Indian multinational pharmaceutical company producing branded and generic formulations worldwide.",
+"aliases": ["Lupin", "LUPIN"],
+"related_companies": ["IN_SUNPHARMA", "IN_DRREDDY", "IN_CIPLA"]
+},
+{
+"id": "IN_JSPL",
+"name": "JSPL (Jindal Steel & Power)",
+"ticker": "JSPL",
+"sector": "Materials",
+"market": "NSE",
+"description": "Jindal Steel & Power is an integrated steel producer with operations in steel, mining, and power.",
+"aliases": ["JSPL", "Jindal Steel"],
+"related_companies": ["IN_JSWSTEEL", "IN_TATASTEEL"]
+},
+{
+"id": "IN_BRITANNIA",
+"name": "Britannia Industries",
+"ticker": "BRITANNIA",
+"sector": "Consumer Staples",
+"market": "NSE",
+"description": "Britannia produces bakery and dairy products with strong brands in biscuits, bread, and dairy items in India.",
+"aliases": ["Britannia", "BRITANNIA"],
+"related_companies": ["IN_NESTLEIND", "IN_ITC", "IN_HINDUNILVR"]
+},
+{
+"id": "IN_TATA_CONS",
+"name": "Tata Consumer Products",
+"ticker": "TATACONSUM",
+"sector": "Consumer Staples",
+"market": "NSE",
+"description": "Tata Consumer Products operates in tea, coffee, and consumer food products, formed as part of the Tata Group's consumer businesses.",
+"aliases": ["Tata Consumer", "TATACONSUM"],
+"related_companies": ["IN_NESTLEIND", "IN_BRITANNIA", "IN_ITC"]
+},
+{
+"id": "IN_GODREJPROP",
+"name": "Godrej Properties",
+"ticker": "GODREJPROP",
+"sector": "Real Estate",
+"market": "NSE",
+"description": "Godrej Properties develops residential and commercial real estate projects across India.",
+"aliases": ["Godrej Prop", "GODREJPROP"],
+"related_companies": ["IN_DLF", "IN_BRIGADE"]
+},
+{
+"id": "IN_AMBUJACEM",
+"name": "Ambuja Cements",
+"ticker": "AMBUJACEM",
+"sector": "Materials",
+"market": "NSE",
+"description": "Ambuja Cements manufactures and supplies cement and related building materials in India and internationally.",
+"aliases": ["Ambuja", "AMBUJACEM"],
+"related_companies": ["IN_ULTRATECH", "IN_ACC"]
+},
+{
+"id": "IN_ACC",
+"name": "ACC Limited",
+"ticker": "ACC",
+"sector": "Materials",
+"market": "NSE",
+"description": "ACC is a major cement producer in India producing cement and concrete solutions.",
+"aliases": ["ACC", "ACC Ltd"],
+"related_companies": ["IN_ULTRATECH", "IN_AMBUJACEM"]
+},
+{
+"id": "IN_TITAN",
+"name": "Titan Company",
+"ticker": "TITAN",
+"sector": "Consumer Discretionary",
+"market": "NSE",
+"description": "Titan designs, manufactures and sells watches, jewellery, and other lifestyle products.",
+"aliases": ["Titan", "TITAN"],
+"related_companies": ["IN_TATA_CONS", "IN_HINDUNILVR"]
+},
+{
+"id": "IN_BHARTI",
+"name": "Bharti Infratel (Bharti Airtel related infrastructure)",
+"ticker": "BHARTIARTL",
+"sector": "Telecommunication",
+"market": "NSE",
+"description": "Bharti Airtel is the underlying telecom operator; Bharti Infratel historically represented tower infrastructure (merged entities vary).",
+"aliases": ["Bharti", "BHARTIARTL"],
+"related_companies": ["IN_BHARTIARTL", "IN_RELIANCE"]
+},
+{
+"id": "IN_MOTHERSN",
+"name": "Motherson Sumi Systems",
+"ticker": "MOTHERSUMI",
+"sector": "Automotive Components",
+"market": "NSE",
+"description": "Motherson Sumi provides wiring harnesses, mirrors, and other components to global automotive manufacturers.",
+"aliases": ["Motherson", "MOTHERSUMI"],
+"related_companies": ["IN_TATAMOTORS", "IN_MARUTI"]
+},
+{
+"id": "IN_TATACONSUM",
+"name": "Tata Consumer Products",
+"ticker": "TATACONSUM",
+"sector": "Consumer Staples",
+"market": "NSE",
+"description": "Tata Consumer Products operates tea and coffee businesses and a portfolio of consumer food brands; part of the Tata Group.",
+"aliases": ["Tata Consumer", "TATACONSUM"],
+"related_companies": ["IN_BRITANNIA", "IN_NESTLEIND"]
+},
+{
+"id": "IN_SHREECEM",
+"name": "Shree Cement",
+"ticker": "SHREECEM",
+"sector": "Materials",
+"market": "NSE",
+"description": "Shree Cement is a major cement manufacturer in India with clinker and cement manufacturing units across the country.",
+"aliases": ["Shree Cement", "SHREECEM"],
+"related_companies": ["IN_ULTRATECH", "IN_AMBUJACEM"]
+},
+{
+"id": "IN_HERO",
+"name": "Hero MotoCorp",
+"ticker": "HEROMOTOCO",
+"sector": "Consumer Discretionary",
+"market": "NSE",
+"description": "Hero MotoCorp manufactures two-wheelers and motorbikes and is one of the largest manufacturers of motorcycles in India.",
+"aliases": ["Hero", "HEROMOTOCO"],
+"related_companies": ["IN_BAJAJAUTO", "IN_TATAMOTORS"]
+},
+{
+"id": "IN_EICHERMOT",
+"name": "Eicher Motors",
+"ticker": "EICHERMOT",
+"sector": "Consumer Discretionary",
+"market": "NSE",
+"description": "Eicher Motors is the parent company of Royal Enfield and produces motorcycles and commercial vehicles.",
+"aliases": ["Eicher", "EICHERMOT"],
+"related_companies": ["IN_MAHINDRA", "IN_MARUTI"]
+},
+{
+"id": "IN_SAIL",
+"name": "Steel Authority of India (SAIL)",
+"ticker": "SAIL",
+"sector": "Materials",
+"market": "NSE",
+"description": "SAIL is a state-owned steel producing company with integrated steel plants across India.",
+"aliases": ["SAIL"],
+"related_companies": ["IN_TATASTEEL", "IN_JSWSTEEL"]
+},
+{
+"id": "IN_PNB",
+"name": "Punjab National Bank",
+"ticker": "PNB",
+"sector": "Financial Services",
+"market": "NSE",
+"description": "Punjab National Bank is a public sector bank offering retail and corporate banking services across India.",
+"aliases": ["PNB"],
+"related_companies": ["IN_SBI", "IN_BANKINDIA"]
+},
+{
+"id": "IN_BANKINDIA",
+"name": "Bank of India",
+"ticker": "BANKINDIA",
+"sector": "Financial Services",
+"market": "NSE",
+"description": "Bank of India is a public sector banking company providing financial services including retail, corporate and international banking.",
+"aliases": ["Bank of India", "BANKINDIA"],
+"related_companies": ["IN_PNB", "IN_SBI"]
+},
+{
+"id": "IN_BANDHAN",
+"name": "Bandhan Bank",
+"ticker": "BANDHANBNK",
+"sector": "Financial Services",
+"market": "NSE",
+"description": "Bandhan Bank provides microfinance, retail banking and other financial services with a focus on inclusive banking.",
+"aliases": ["Bandhan", "BANDHANBNK"],
+"related_companies": ["IN_ICICI", "IN_HDFC"]
+},
+{
+"id": "IN_GODREJCP",
+"name": "Godrej Consumer Products",
+"ticker": "GODREJCP",
+"sector": "Consumer Staples",
+"market": "NSE",
+"description": "Godrej Consumer produces personal care, hair care, home care and other FMCG products in India and internationally.",
+"aliases": ["Godrej CP", "GODREJCP"],
+"related_companies": ["IN_HINDUNILVR", "IN_ITC"]
+},
+{
+"id": "IN_HAVELLS",
+"name": "Havells India",
+"ticker": "HAVELLS",
+"sector": "Industrials",
+"market": "NSE",
+"description": "Havells manufactures electrical equipment including switchgear, cables, lighting and consumer electricals.",
+"aliases": ["Havells", "HAVELLS"],
+"related_companies": ["IN_BAJAJELEC", "IN_VOLTAS"]
+},
+{
+"id": "IN_VOLTAS",
+"name": "Voltas Limited",
+"ticker": "VOLTAS",
+"sector": "Consumer Durables",
+"market": "NSE",
+"description": "Voltas provides air conditioning and engineering solutions and is part of the Tata Group.",
+"aliases": ["Voltas", "VOLTAS"],
+"related_companies": ["IN_HAVELLS", "IN_CROMPTON"]
+},
+{
+"id": "IN_SHRIRAM",
+"name": "Shriram Finance",
+"ticker": "SRTRANSFIN",
+"sector": "Financial Services",
+"market": "NSE",
+"description": "Shriram Finance provides vehicle finance, SME loans and retail lending services (note: SRTRANSFIN is Shriram Transport Finance; adapt per preferred mapping).",
+"aliases": ["Shriram", "SRTRANSFIN"],
+"related_companies": ["IN_BAJAJFINANCE", "IN_ICICI"]
+}
+],
+"subreddits": [
+{
+"id": "SUB_INDIA_INVEST",
+"name": "r/IndiaInvestments",
+"url": "[https://www.reddit.com/r/IndiaInvestments](https://www.reddit.com/r/IndiaInvestments)",
+"category": "General Finance",
+"description": "The premier community for discussing financial planning and investment in the Indian context. Focuses on long-term value investing, mutual funds, and market news.",
+"related_entities": ["IN_HDFC", "IN_RELIANCE", "IN_TCS", "IN_ITC", "SUB_ISB"]
+},
+{
+"id": "SUB_ISB",
+"name": "r/IndianStreetBets",
+"url": "[https://www.reddit.com/r/IndianStreetBets](https://www.reddit.com/r/IndianStreetBets)",
+"category": "Trading",
+"description": "A community for Indian traders to discuss high-risk trades, options, memes, and market movements. The Indian equivalent of WallStreetBets.",
+"related_entities": ["IN_TATAMOTORS", "IN_ADANI", "IN_SUZLON", "IN_ITC", "SUB_WSB"]
+},
+{
+"id": "SUB_NSE",
+"name": "r/NSEIndia",
+"url": "[https://www.reddit.com/r/NSEIndia](https://www.reddit.com/r/NSEIndia)",
+"category": "Stock Market",
+"description": "Dedicated discussion regarding the National Stock Exchange of India, technical analysis of Nifty/BankNifty, and specific stock movements.",
+"related_entities": ["IN_INFOSYS", "IN_RELIANCE", "IN_HDFC", "SUB_INDIA_INVEST"]
+},
+{
+"id": "SUB_DALAL",
+"name": "r/DalalStreetTalks",
+"url": "[https://www.reddit.com/r/DalalStreetTalks](https://www.reddit.com/r/DalalStreetTalks)",
+"category": "Stock Market",
+"description": "A balanced community for discussing Indian stocks, IPOs, and general market trends without the chaos of street bets or the strictness of pure investing subs.",
+"related_entities": ["IN_TATASTEEL", "IN_SBIN", "IN_WIPRO", "SUB_ISB"]
+},
+{
+"id": "SUB_DEV_IN",
+"name": "r/developersIndia",
+"url": "[https://www.reddit.com/r/developersIndia](https://www.reddit.com/r/developersIndia)",
+"category": "Technology/Career",
+"description": "A community for Indian software developers. While focused on coding and careers, it heavily features discussions on major IT service companies (WITCH).",
+"related_entities": ["IN_TCS", "IN_INFOSYS", "IN_WIPRO", "IN_HCLTECH", "IN_TECHM"]
+},
+{
+"id": "SUB_WSB",
+"name": "r/wallstreetbets",
+"url": "[https://www.reddit.com/r/wallstreetbets](https://www.reddit.com/r/wallstreetbets)",
+"category": "Trading",
+"description": "Like 4chan found a Bloomberg Terminal. High risk, high reward trading discussions, options gambling, and market memes.",
+"related_entities": ["US_TSLA", "US_NVDA", "US_PLTR", "US_AMD", "US_GME"]
+},
+{
+"id": "SUB_INVESTING",
+"name": "r/investing",
+"url": "[https://www.reddit.com/r/investing](https://www.reddit.com/r/investing)",
+"category": "General Finance",
+"description": "News and analysis on the state of the financial markets. Focuses on fundamental analysis and long-term strategy.",
+"related_entities": ["US_SPY", "US_VOO", "US_AAPL", "US_MSFT", "SUB_STOCKS"]
+},
+{
+"id": "SUB_STOCKS",
+"name": "r/stocks",
+"url": "[https://www.reddit.com/r/stocks](https://www.reddit.com/r/stocks)",
+"category": "Stock Market",
+"description": "General discussion about stocks, the stock market, and company news. Good for mid-level analysis and news aggregation.",
+"related_entities": ["US_GOOGL", "US_AMZN", "US_DIS", "US_AMD", "SUB_INVESTING"]
+},
+{
+"id": "SUB_SECURITY",
+"name": "r/SecurityAnalysis",
+"url": "[https://www.reddit.com/r/SecurityAnalysis](https://www.reddit.com/r/SecurityAnalysis)",
+"category": "Analysis",
+"description": "High-quality discussion on financial reports, valuation, and deep-dive due diligence on companies.",
+"related_entities": ["US_BRK.B", "US_BLK", "US_JPM", "SUB_VALUE_INV"]
+},
+{
+"id": "SUB_TSLA",
+"name": "r/TeslaMotors",
+"url": "[https://www.reddit.com/r/TeslaMotors](https://www.reddit.com/r/TeslaMotors)",
+"category": "Company Specific",
+"description": "The largest community for Tesla owners, shareholders, and enthusiasts. Covers products, software updates, and stock movements.",
+"related_entities": ["US_TSLA", "US_RIVN", "SUB_WSB", "SUB_CARS"]
+},
+{
+"id": "SUB_SPACEX",
+"name": "r/SpaceX",
+"url": "[https://www.reddit.com/r/SpaceX](https://www.reddit.com/r/SpaceX)",
+"category": "Company Specific",
+"description": "Community dedicated to SpaceX. While a private company, news here heavily impacts sentiment for related public companies like Tesla.",
+"related_entities": ["US_TSLA", "US_BA", "US_LMT", "SUB_TSLA"]
+},
+{
+"id": "SUB_AMD",
+"name": "r/AMD_Stock",
+"url": "[https://www.reddit.com/r/AMD_Stock](https://www.reddit.com/r/AMD_Stock)",
+"category": "Company Specific",
+"description": " dedicated to AMD stock discussion, semiconductor news, and competitor analysis.",
+"related_entities": ["US_AMD", "US_NVDA", "US_INTC", "US_TSM"]
+},
+{
+"id": "SUB_NVDA",
+"name": "r/Nvidia",
+"url": "[https://www.reddit.com/r/Nvidia](https://www.reddit.com/r/Nvidia)",
+"category": "Company Specific",
+"description": "Discussion for NVIDIA hardware, AI developments, and corporate news.",
+"related_entities": ["US_NVDA", "US_AMD", "US_MSFT", "US_GOOGL"]
+},
+{
+"id": "SUB_CARS_IN",
+"name": "r/CarsIndia",
+"url": "[https://www.reddit.com/r/CarsIndia](https://www.reddit.com/r/CarsIndia)",
+"category": "Automotive",
+"description": "The go-to hub for Indian car enthusiasts. Discussions often influence sentiment on major Indian auto manufacturers.",
+"related_entities": ["IN_TATAMOTORS", "IN_MARUTI", "IN_MAHINDRA", "SUB_INDIA"]
+},
+{
+"id": "SUB_OIL",
+"name": "r/oil",
+"url": "[https://www.reddit.com/r/oil](https://www.reddit.com/r/oil)",
+"category": "Energy",
+"description": "Discussion about the oil and gas industry, prices, geopolitics, and energy companies.",
+"related_entities": ["US_XOM", "US_CVX", "IN_ONGC", "IN_RELIANCE", "SUB_ENERGY"]
+},
+{
+"id": "SUB_REAL_ESTATE",
+"name": "r/realestateinvesting",
+"url": "[https://www.reddit.com/r/realestateinvesting](https://www.reddit.com/r/realestateinvesting)",
+"category": "Real Estate",
+"description": "Discussions on real estate investment strategies, REITs, and market trends.",
+"related_entities": ["US_SPG", "US_O", "IN_DLF", "US_PLD"]
+},
+{
+"id": "SUB_BIOTECH",
+"name": "r/biotech",
+"url": "[https://www.reddit.com/r/biotech](https://www.reddit.com/r/biotech)",
+"category": "Healthcare",
+"description": "Discussion about the biotechnology industry, pharma news, and drug development.",
+"related_entities": ["US_PFE", "US_MRK", "US_LLY", "IN_SUNPHARMA"]
+},
+{
+"id": "SUB_CS_CAREER",
+"name": "r/cscareerquestions",
+"url": "[https://www.reddit.com/r/cscareerquestions](https://www.reddit.com/r/cscareerquestions)",
+"category": "Technology/Career",
+"description": "Career advice for computer science majors and professionals. Discussions often revolve around FAANG and other major tech employers.",
+"related_entities": ["US_GOOGL", "US_AMZN", "US_MSFT", "US_META", "SUB_DEV_IN"]
+},
+{
+"id": "SUB_ECON",
+"name": "r/Economics",
+"url": "[https://www.reddit.com/r/Economics](https://www.reddit.com/r/Economics)",
+"category": "General Finance",
+"description": "News and discussion about economics, including macro trends that affect all market sectors.",
+"related_entities": ["US_JPM", "US_GS", "US_BLK", "SUB_FINANCE"]
+}
+]
 }
