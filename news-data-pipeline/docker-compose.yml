@@ -42,10 +42,13 @@ services:
         depends_on:
             kafka:
                 condition: service_healthy
+        ports:
+            - '8010:8010'  # Prometheus metrics
         environment:
             KAFKA_BROKER: kafka:9092
             RAW_GDELT_TOPIC: raw_gdelt_events
             GDELT_POLL_INTERVAL: 900 # 15 minutes
+            FETCHER_PROMETHEUS_METRICS_PORT: 8010
         command: python gdelt_fetcher.py
         networks:
             - gdelt-network
@@ -62,12 +65,15 @@ services:
         depends_on:
             kafka:
                 condition: service_healthy
+        ports:
+            - '8011:8011'  # Prometheus metrics
         environment:
             KAFKA_BROKER: kafka:9092
             RAW_GDELT_TOPIC: raw_gdelt_events
             PROCESSED_GDELT_TOPIC: processed_gdelt_events
             KAFKA_GROUP_ID: gdelt-bronze-group
             OUTPUT_FILE: /data/processed_events.jsonl
+            BRONZE_PROMETHEUS_METRICS_PORT: 8011
         command: python bronze_pipeline.py
         volumes:
             - ./data:/data
@@ -89,6 +95,8 @@ services:
                 condition: service_healthy
             bronze-pipeline:
                 condition: service_started
+        ports:
+            - '8012:8012'  # Prometheus metrics
         environment:
             KAFKA_BROKER: kafka:9092
             PROCESSED_GDELT_TOPIC: processed_gdelt_events
@@ -105,6 +113,7 @@ services:
             SCRAPE_BATCH_SIZE: '10'
             FROM_BRONZE_FILE: /data/FROM_BRONZE.jsonl
             TO_GOLD_FILE: /data/TO_GOLD.jsonl
+            SILVER_PROMETHEUS_METRICS_PORT: 8012
         command: python silver_pipeline.py
         volumes:
             - ./data:/data
@@ -130,6 +139,7 @@ services:
                 condition: service_started
         ports:
             - '8765:8765'
+            - '8013:8013'  # Prometheus metrics
         environment:
             KAFKA_BROKER: kafka:9092
             ENRICHED_GDELT_TOPIC: enriched_gdelt_events
@@ -141,6 +151,7 @@ services:
             # Do NOT use /data/cache as that contains scrape cache files  
             VECTOR_STORE_CACHE_DIR: /data/vector_cache
             BATCH_FLUSH_INTERVAL_MS: '5000'
+            GOLD_PROMETHEUS_METRICS_PORT: 8013
         command: python pathway_vector_pipeline.py
         volumes:
             - ./data:/data

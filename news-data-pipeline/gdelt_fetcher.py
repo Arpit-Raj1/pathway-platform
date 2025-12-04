@@ -16,6 +16,16 @@ from datetime import datetime
 from typing import Optional, List, Dict
 from confluent_kafka import Producer
 import json
+from metrics import (
+    start_fetcher_metrics_server,
+    FETCHER_EVENTS_FETCHED_TOTAL,
+    FETCHER_EVENTS_FILTERED_TOTAL,
+    FETCHER_KAFKA_MESSAGES_SENT_TOTAL,
+    FETCHER_POLL_CYCLES_TOTAL,
+    FETCHER_EVENTS_LAST_POLL,
+    FETCHER_POLL_DURATION_SECONDS,
+    FETCHER_CRITICAL_EVENTS_TOTAL,
+)
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
@@ -144,9 +154,25 @@ class GDELTFetcher:
         2. Highly critical events (war, military action, mass violence) regardless of country
         """
         filtered = []
+        filtered_out = 0
         for event in events:
-            if self.is_target_country(event) or self.is_critical_event(event):
+            is_target = self.is_target_country(event)
+            is_critical = self.is_critical_event(event)
+            
+            if is_target or is_critical:
                 filtered.append(event)
+                # Track critical events
+                if is_critical:
+                    event_root = str(event.get('EventRootCode', 'unknown'))
+                    FETCHER_CRITICAL_EVENTS_TOTAL.labels(event_root_code=event_root).inc()
+                # Track by country
+                country = event.get('ActionGeo_CountryCode') or event.get('Actor1CountryCode') or 'unknown'
+                event_type = 'critical' if is_critical else 'target_country'
+                FETCHER_EVENTS_FETCHED_TOTAL.labels(country=country, event_type=event_type).inc()
+            else:
+                filtered_out += 1
+        
+        FETCHER_EVENTS_FILTERED_TOTAL.labels(reason='not_relevant').inc(filtered_out)
 
         logger.info(f"Filtered {len(filtered)} events from {len(events)} total events")
         return filtered
@@ -343,6 +369,7 @@ class GDELTFetcher:
         Returns number of successfully published events.
         """
         published = 0
+        failed = 0
         for event in events:
             try:
                 self.producer.produce(
@@ -351,6 +378,7 @@ class GDELTFetcher:
                     value=json.dumps(event).encode("utf-8"),
                 )
                 published += 1
+                FETCHER_KAFKA_MESSAGES_SENT_TOTAL.labels(topic=self.raw_topic, status='success').inc()
 
                 # Periodically flush
                 if published % 200 == 0:
@@ -362,6 +390,8 @@ class GDELTFetcher:
                 logger.error(
                     f"Error publishing event {event.get('GLOBALEVENTID')}: {e}"
                 )
+                failed += 1
+                FETCHER_KAFKA_MESSAGES_SENT_TOTAL.labels(topic=self.raw_topic, status='error').inc()
 
         # Final flush
         self.producer.flush()
@@ -372,14 +402,20 @@ class GDELTFetcher:
         """Main loop - poll GDELT every 15 minutes and publish new data"""
         logger.info("Starting GDELT fetcher service...")
         logger.info(f"Polling interval: {self.poll_interval} seconds")
+        
+        # Start Prometheus metrics server
+        start_fetcher_metrics_server()
 
         while True:
             try:
+                poll_start = time.time()
+                
                 # Get latest update info
                 update_info = self.get_latest_update_info()
 
                 if not update_info or "events" not in update_info:
                     logger.warning("No event data available in latest update")
+                    FETCHER_POLL_CYCLES_TOTAL.labels(status='no_data').inc()
                     time.sleep(self.poll_interval)
                     continue
 
@@ -388,6 +424,7 @@ class GDELTFetcher:
                 # Check if this is a new file
                 if events_url == self.last_processed_file:
                     logger.info("No new data available, waiting for next update...")
+                    FETCHER_POLL_CYCLES_TOTAL.labels(status='no_new_data').inc()
                     time.sleep(self.poll_interval)
                     continue
 
@@ -399,6 +436,7 @@ class GDELTFetcher:
                 if events:
                     # Filter events for target countries and critical events
                     filtered_events = self.filter_events(events)
+                    FETCHER_EVENTS_LAST_POLL.set(len(filtered_events))
 
                     if filtered_events:
                         # Publish filtered events to Kafka
@@ -407,9 +445,17 @@ class GDELTFetcher:
                         if published > 0:
                             self.last_processed_file = events_url
                             logger.info(f"Successfully processed update: {events_url}")
+                            FETCHER_POLL_CYCLES_TOTAL.labels(status='success').inc()
                     else:
                         logger.info("No relevant events after filtering")
                         self.last_processed_file = events_url
+                        FETCHER_POLL_CYCLES_TOTAL.labels(status='filtered_all').inc()
+                else:
+                    FETCHER_POLL_CYCLES_TOTAL.labels(status='parse_empty').inc()
+                
+                # Record poll duration
+                poll_duration = time.time() - poll_start
+                FETCHER_POLL_DURATION_SECONDS.observe(poll_duration)
 
                 # Wait for next update
                 logger.info(f"Waiting {self.poll_interval} seconds for next update...")
@@ -420,6 +466,7 @@ class GDELTFetcher:
                 break
             except Exception as e:
                 logger.error(f"Error in main loop: {e}")
+                FETCHER_POLL_CYCLES_TOTAL.labels(status='error').inc()
                 time.sleep(60)  # Wait a minute before retrying
 
 
