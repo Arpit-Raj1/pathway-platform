@@ -10,171 +10,168 @@ from confluent_kafka import Consumer, Producer
 
 from models.definitions.gru import OptimizedStockGRU
 
+# --- Configuration ---
 KAFKA_BROKER = os.environ.get('KAFKA_BROKER', 'localhost:9092')
 INPUT_TOPIC = "signals_stock_data"
 OUTPUT_TOPIC = "gold_stock_data"
 MODEL_PATH = "models/weights/best_stock_gru.pth"
+TRAINED_MODEL_PATH = "models/weights/best_stock_gru_increment.pth"
 SCALER_PATH = "models/scalers/data_scaler.pkl"
 
 FEATURE_COLS = ['close', 'volume', 'macd', 'macd_signal', 'rsi_14',
                 'bb_width', 'z_score_ret_20', 'sma_20', 'sma_60']
 
 SEQ_LENGTH = 60
+LABEL_LOOKAHEAD = 20
 THRESHOLD = 0.55
-BATCH_SIZE = 32       
-MAX_WAIT_TIME = 0.1
+BATCH_SIZE = 32
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
-def wait_for_topic(consumer, topic_name):
-    logger.info(f"Waiting for topic '{topic_name}'...")
-    while True:
-        try:
-            cluster_metadata = consumer.list_topics(timeout=10)
-            if topic_name in cluster_metadata.topics:
-                logger.info(f"Topic '{topic_name}' found!")
-                break
-            else:
-                logger.warning(f"Topic '{topic_name}' not found. Retrying...")
-                time.sleep(5)
-        except Exception as e:
-            logger.error(f"Broker Error: {e}")
-            time.sleep(5)
+
+class TrainingService:
+    def __init__(self):
+        self.model = OptimizedStockGRU(num_features=len(FEATURE_COLS)).to(DEVICE)
+        if os.path.exists(TRAINED_MODEL_PATH):
+            self.model.load_state_dict(torch.load(TRAINED_MODEL_PATH, map_location=DEVICE, weights_only=True))
+        else:
+            self.model.load_state_dict(torch.load(MODEL_PATH, map_location=DEVICE, weights_only=True))
+        self.model.train()
+        self.optimizer = torch.optim.AdamW(self.model.parameters(), lr=1e-5)
+        self.criterion = torch.nn.BCEWithLogitsLoss()
+        self.counter = 0
+
+    def train_batch(self, batch_X, batch_y):
+        self.model.train()
+        batch_X, batch_y = batch_X.to(DEVICE), batch_y.to(DEVICE).unsqueeze(1)
+        self.optimizer.zero_grad()
+        loss = self.criterion(self.model(batch_X), batch_y)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0)
+        self.optimizer.step()
+        
+        self.counter += 1
+        if self.counter % 10 == 0:
+            torch.save(self.model.state_dict(), TRAINED_MODEL_PATH)
+        return loss.item()
 
 class InferenceService:
     def __init__(self):
-        logger.info(f"Setting up Inference Service on {DEVICE}...")
         self.scaler = joblib.load(SCALER_PATH)
         self.model = OptimizedStockGRU(num_features=len(FEATURE_COLS)).to(DEVICE)
         self.model.load_state_dict(torch.load(MODEL_PATH, map_location=DEVICE, weights_only=True))
         self.model.eval()
-        logger.info("Model loaded.")
 
-    def scale_single_row(self, row_values):
-        row_reshaped = np.array(row_values).reshape(1, -1)
-        scaled_row = self.scaler.transform(row_reshaped)
-        return scaled_row.flatten()
+    def scale_row(self, row):
+        return self.scaler.transform(np.array(row).reshape(1, -1)).flatten()
 
-    def predict_batch(self, batch_tensor):
+    def predict(self, batch_tensor):
         with torch.no_grad():
-            st = time.time()
-            batch_tensor = batch_tensor.to(DEVICE)
-            
-            output = self.model(batch_tensor)
-            
-            probs = torch.sigmoid(output).cpu().numpy().flatten()
-            return probs, (time.time() - st)*1000
+            return torch.sigmoid(self.model(batch_tensor.to(DEVICE))).cpu().numpy().flatten()
 
 class StreamProcessor:
     def __init__(self, inference_service):
-        self.inference_service = inference_service
-        self.buffers = defaultdict(lambda: deque(maxlen=SEQ_LENGTH))
-        self.last_timestamps = {}
+        self.inf_service = inference_service
+        self.seq_buffers = defaultdict(lambda: deque(maxlen=SEQ_LENGTH))
+        self.pending_training = defaultdict(deque)        
+        self.price_history = defaultdict(lambda: deque(maxlen=LABEL_LOOKAHEAD))
 
     def process_tick(self, data):
         ticker = data.get('ticker')
-        if not ticker: return None
-
-        current_ts = data.get('timestamp_ms', 0)
-            
-        self.last_timestamps[ticker] = current_ts
-
-        try:
-            row_values = [data.get(col, 0.0) for col in FEATURE_COLS]
-        except ValueError:
-            return None
-
-        try:
-            scaled_row = self.inference_service.scale_single_row(row_values)
-        except Exception:
-            return None
-
-        self.buffers[ticker].append(scaled_row)
-
-        if len(self.buffers[ticker]) == SEQ_LENGTH:
-            return np.array(self.buffers[ticker])
+        current_close = data.get('close')
         
-        return None
+        if not ticker or current_close is None: return None, None
+        try:
+            row = [data.get(c, 0.0) for c in FEATURE_COLS]
+            scaled_row = self.inf_service.scale_row(row)
+        except: return None, None
+        self.seq_buffers[ticker].append(scaled_row)
+        self.price_history[ticker].append(current_close)
+        inference_input = None
+        training_sample = None
+        if len(self.seq_buffers[ticker]) == SEQ_LENGTH:
+            inference_input = np.array(self.seq_buffers[ticker])            
+            self.pending_training[ticker].append({
+                'features': inference_input,
+                'entry_price': current_close
+            })
+
+        if len(self.price_history[ticker]) == LABEL_LOOKAHEAD and len(self.pending_training[ticker]) >= LABEL_LOOKAHEAD:
+            oldest_record = self.pending_training[ticker].popleft()            
+            future_sma = sum(self.price_history[ticker]) / LABEL_LOOKAHEAD            
+            label = 1.0 if future_sma > oldest_record['entry_price'] else 0.0
+            training_sample = (oldest_record['features'], label)
+
+        return inference_input, training_sample
+
+
 def main():
     consumer = Consumer({
-        'bootstrap.servers': KAFKA_BROKER,
-        'group.id': 'gold-stock-batch-pipeline',
-        'auto.offset.reset': 'latest',
-        'enable.auto.commit': False 
+        'bootstrap.servers': KAFKA_BROKER, 'group.id': 'stock-live-learner',
+        'auto.offset.reset': 'latest', 'enable.auto.commit': False
     })
-
-    wait_for_topic(consumer, INPUT_TOPIC)
     consumer.subscribe([INPUT_TOPIC])
     producer = Producer({'bootstrap.servers': KAFKA_BROKER})
 
-    try:
-        inference_service = InferenceService()
-        processor = StreamProcessor(inference_service)
-    except Exception as e:
-        logger.fatal(f"Failed to initialize: {e}")
-        return
+    inf_service = InferenceService()
+    train_service = TrainingService()
+    processor = StreamProcessor(inf_service)
 
-    logger.info(f"Running Batch Inference (Size={BATCH_SIZE})")
+    inf_batch_X = []
+    inf_batch_meta = []
+    
+    train_batch_X = []
+    train_batch_y = []
 
-    batch_data = []
-    batch_metadata = []
+    logger.info("Starting Delayed Labeling Pipeline...")
 
     try:
         while True:
-            msgs = consumer.consume(num_messages=100, timeout=0.1)
-
+            msgs = consumer.consume(num_messages=50, timeout=0.1)
             for msg in msgs:
-                if msg.error():
-                    continue
+                if msg.error(): continue
+                
+                data = json.loads(msg.value().decode('utf-8'))
+                
+                inf_input, train_sample = processor.process_tick(data)
 
-                try:
-                    data = json.loads(msg.value().decode('utf-8'))
-                    
-                    window_array = processor.process_tick(data)
+                if inf_input is not None:
+                    inf_batch_X.append(inf_input)
+                    inf_batch_meta.append(data)
 
-                    if window_array is not None:
-                        batch_data.append(window_array)
-                        batch_metadata.append({
-                            "ticker": data.get('ticker') or data.get('symbol'),
-                            "price": data.get('close'),
-                            "timestamp": data.get('timestamp_ms')
-                        })
+                if train_sample is not None:
+                    train_batch_X.append(train_sample[0])
+                    train_batch_y.append(train_sample[1])
 
-                except Exception as e:
-                    logger.error(f"Parse error: {e}")
-
-            current_batch_size = len(batch_data)
-
-            if current_batch_size >= BATCH_SIZE or current_batch_size > 0:
-                batch_tensor = torch.tensor(np.stack(batch_data), dtype=torch.float32)
-                probs, time = inference_service.predict_batch(batch_tensor)
-
-                logger.info(f"Done processing of {len(batch_data)} in {time}ms")
+            if len(inf_batch_X) >= BATCH_SIZE:
+                probs = inf_service.predict(torch.tensor(np.stack(inf_batch_X), dtype=torch.float32))
                 
                 for i, prob in enumerate(probs):
-                    meta = batch_metadata[i]
-                    ticker = meta['ticker']
+                    meta = inf_batch_meta[i]
                     action = "BUY" if prob > THRESHOLD else "HOLD"
-
-                    # if action == "BUY":
-                    #     logger.info(f"BUY: {ticker} | Conf: {prob:.4f}")
-
-                    output_payload = {
-                        "ticker": ticker,
-                        "action": action,
-                        "confidence": float(prob),
-                        "price": meta['price'],
-                        "timestamp": meta['timestamp']
+                    res = {
+                        "ticker": meta.get('ticker'), "action": action, 
+                        "confidence": float(prob), "price": meta.get('close'),
+                        "timestamp": meta.get('timestamp_ms')
                     }
-
-                    producer.produce(OUTPUT_TOPIC, key=ticker, value=json.dumps(output_payload))
-
+                    producer.produce(OUTPUT_TOPIC, key=meta.get('ticker'), value=json.dumps(res))
+                
                 producer.poll(0)
-                batch_data = []
-                batch_metadata = []
+                inf_batch_X = []
+                inf_batch_meta = []
                 consumer.commit()
+
+            if len(train_batch_X) >= BATCH_SIZE:
+                loss = train_service.train_batch(
+                    torch.tensor(np.stack(train_batch_X), dtype=torch.float32),
+                    torch.tensor(train_batch_y, dtype=torch.float32)
+                )
+                logger.info(f"Updated Model Weights | Loss: {loss:.4f} | Samples: {len(train_batch_X)}")
+                
+                train_batch_X = []
+                train_batch_y = []
 
     except KeyboardInterrupt:
         pass
