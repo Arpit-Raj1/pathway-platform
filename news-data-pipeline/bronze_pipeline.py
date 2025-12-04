@@ -17,6 +17,14 @@ from schemas.gdelt_event_schema import (
     EnrichedEventSchema,
 )
 from utils.event_helpers import get_event_description, convert_date_to_iso
+from metrics import (
+    start_bronze_metrics_server,
+    BRONZE_EVENTS_PROCESSED_TOTAL,
+    BRONZE_KAFKA_MESSAGES_SENT_TOTAL,
+    BRONZE_EVENTS_LAST_BATCH,
+    BRONZE_PROCESSING_ERRORS_TOTAL,
+    BRONZE_EVENT_CATEGORIES,
+)
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
@@ -297,6 +305,9 @@ pw.io.jsonlines.write(enriched_events, ENRICHED_FILE)
 pw.io.jsonlines.write(country_aggregates, AGGREGATES_FILE)
 
 logger.info(f"Also writing to files: {ENRICHED_FILE}, {AGGREGATES_FILE}")
+
+# Start Prometheus metrics server
+start_bronze_metrics_server()
 
 # Run the pipeline
 logger.info("Starting Bronze pipeline execution...")

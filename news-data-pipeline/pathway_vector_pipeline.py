@@ -18,6 +18,17 @@ from schemas.gdelt_event_schema import EnrichedEventSchema
 from pathway.xpacks.llm.vector_store import VectorStoreServer
 from pathway.xpacks.llm import embedders
 from company_tagger import CompanyTagger, create_qdrant_filter_payload
+from metrics import (
+    start_gold_metrics_server,
+    GOLD_EVENTS_INDEXED_TOTAL,
+    GOLD_EMBEDDINGS_GENERATED_TOTAL,
+    GOLD_EMBEDDING_DURATION_SECONDS,
+    GOLD_VECTOR_STORE_DOCUMENTS,
+    GOLD_QUERIES_TOTAL,
+    GOLD_QUERY_DURATION_SECONDS,
+    GOLD_COMPANY_MENTIONS,
+    GOLD_EVENTS_LAST_BATCH,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -314,6 +325,9 @@ vector_server = VectorStoreServer(
 
 logger.info(f"Pathway VectorStoreServer initialized")
 logger.info(f"Starting server on {VECTOR_STORE_HOST}:{VECTOR_STORE_PORT}")
+
+# Start Prometheus metrics server
+start_gold_metrics_server()
 
 # Start the vector store server
 # The server provides the following endpoints:
