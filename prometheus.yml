@@ -43,3 +43,46 @@ scrape_configs:
       - targets: ['silver-layer-processor:8001']
     metrics_path: '/metrics'
     scrape_interval: 15s
+
+  # ===========================================
+  # NEWS DATA PIPELINE (GDELT) METRICS
+  # ===========================================
+  
+  # GDELT Fetcher - polls GDELT API every 15 minutes
+  - job_name: 'gdelt-fetcher'
+    static_configs:
+      - targets: ['gdelt-fetcher:8014']
+    metrics_path: '/metrics'
+    scrape_interval: 15s
+
+  # GDELT Bronze Pipeline - raw event processing
+  - job_name: 'gdelt-bronze-pipeline'
+    static_configs:
+      - targets: ['gdelt-bronze-pipeline:8011']
+    metrics_path: '/metrics'
+    scrape_interval: 15s
+
+  # GDELT Silver Pipeline - event enrichment and scraping
+  - job_name: 'gdelt-silver-pipeline'
+    static_configs:
+      - targets: ['gdelt-silver-pipeline:8012']
+    metrics_path: '/metrics'
+    scrape_interval: 15s
+
+  # GDELT Gold Pipeline - vector store and RAG
+  - job_name: 'gdelt-gold-pipeline'
+    static_configs:
+      - targets: ['gdelt-gold-pipeline:8013']
+    metrics_path: '/metrics'
+    scrape_interval: 15s
+
+  # ===========================================
+  # FIRECRAWL WEB SCRAPER METRICS
+  # ===========================================
+  
+  # Firecrawl API - web scraping service
+  - job_name: 'firecrawl-api'
+    static_configs:
+      - targets: ['firecrawl-api:3002']
+    metrics_path: '/metrics'
+    scrape_interval: 15s

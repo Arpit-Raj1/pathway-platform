@@ -29,6 +29,17 @@ from clean import clean_text
 import time
 import threading
 from collections import deque
+from metrics import (
+    start_silver_metrics_server,
+    SILVER_EVENTS_ENRICHED_TOTAL,
+    SILVER_SCRAPES_TOTAL,
+    SILVER_SCRAPE_DURATION_SECONDS,
+    SILVER_BATCH_FLUSH_TOTAL,
+    SILVER_EVENTS_LAST_BATCH,
+    SILVER_CACHE_SIZE,
+    SILVER_KAFKA_MESSAGES_SENT_TOTAL,
+    SILVER_SENTIMENT_DISTRIBUTION,
+)
 
 # ============ LOGGING ============
 logging.basicConfig(
@@ -419,6 +430,9 @@ pw.io.jsonlines.write(aggregates, "country_aggregates.jsonl")
 logger.info("Pipeline ready. Starting pw.run() with micro-batch streaming...")
 logger.info(f"Events will be batched and flushed to Kafka every {BATCH_FLUSH_INTERVAL_MS}ms")
 logger.info(f"Gold pipeline will receive batches of ~{SCRAPE_BATCH_SIZE} events at a time")
+
+# Start Prometheus metrics server
+start_silver_metrics_server()
 
 # Run pipeline - events are processed in micro-batches
 # Each batch of completed scrapes flows through to gold pipeline

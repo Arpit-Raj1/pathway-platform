@@ -35,6 +35,7 @@ import { nuqShutdown } from "./services/worker/nuq";
 import { getErrorContactMessage } from "./lib/deployment";
 import { initializeBlocklist } from "./scraper/WebScraper/utils/blocklist";
 import responseTime from "response-time";
+import { prometheusMetricsController, healthCheckController } from "./controllers/prometheus";
 
 const { createBullBoard } = require("@bull-board/api");
 const { BullMQAdapter } = require("@bull-board/api/bullMQAdapter");
@@ -96,6 +97,12 @@ app.get("/", (req, res) => {
 app.get("/test", async (req, res) => {
   res.send("Hello, world!");
 });
+
+// Prometheus metrics endpoint - no auth required for scraping
+app.get("/metrics", prometheusMetricsController);
+
+// Health check endpoint
+app.get("/health", healthCheckController);
 
 // register router
 app.use(v0Router);
