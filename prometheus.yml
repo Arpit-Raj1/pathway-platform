@@ -15,24 +15,23 @@ scrape_configs:
       - targets: ['kafka-exporter:9308']
 
   # Bronze Layer Reddit Fetcher metrics
-  # Use host.docker.internal if Prometheus is in a different docker network
-  # Or use bronze-layer-processor:8000 if in the same network
+  # Uses container name since bronze-layer is on observability-network
   - job_name: 'bronze-reddit-fetcher'
     static_configs:
-      - targets: ['host.docker.internal:8001']  # Maps to bronze-layer port 8000 exposed on host 8001
+      - targets: ['bronze-layer-processor:8000']
     metrics_path: '/metrics'
     scrape_interval: 15s
 
   # Gold Layer Sector Analytics metrics
   - job_name: 'gold-sector-analytics'
     static_configs:
-      - targets: ['host.docker.internal:8002']  # Maps to gold-layer port 8002
+      - targets: ['gold-layer-aggregator:8002']
     metrics_path: '/metrics'
     scrape_interval: 15s
 
   # Silver Layer Post Processor metrics
   - job_name: 'silver-post-processor'
     static_configs:
-      - targets: ['host.docker.internal:8003']  # Maps to silver-layer port 8001 exposed on host 8003
+      - targets: ['silver-layer-processor:8001']
     metrics_path: '/metrics'
     scrape_interval: 15s
