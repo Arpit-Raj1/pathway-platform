@@ -505,73 +505,85 @@ services:
   #   ports:
   #     - "5433:5432"
   
-  # bronze-layer:
-  #       build:
-  #         context: ./social-media-web-scrapping
-  #         dockerfile: Dockerfile.base
-  #       container_name: bronze-layer-processor
-  #       networks:
-  #           - kafka-network
-  #       environment:
-  #           - KAFKA_BROKER=kafka:9092
-  #           - KAFKA_GROUP_ID=bronze-layer-processor
-  #           - PRAW_API=stfQv-7DgTT_h6kveEkfFw
-  #           - BRONZE_POST_TOPIC=bronze_reddit_posts
-  #           - BRONZE_COMMENT_TOPIC=bronze_reddit_comments
-  #           - BRONZE_METADATA_TOPIC=bronze_reddit_metadata
-  #       volumes:
-  #           - ./:/app:cached,z
-  #       depends_on:
-  #           kafka:
-  #               condition: service_healthy
-  #       restart: unless-stopped
-  #       command: python social-media-web-scrapping/bronze_layer.py
+  bronze-layer:
+        build:
+          context: ./social-media-web-scrapping
+          dockerfile: Dockerfile.base
+        container_name: bronze-layer-processor
+        networks:
+            - kafka-network
+            - observability-network
+        ports:
+            - '8001:8000'  # Prometheus metrics
+        environment:
+            - KAFKA_BROKER=kafka:9092
+            - KAFKA_GROUP_ID=bronze-layer-processor
+            - PRAW_API=stfQv-7DgTT_h6kveEkfFw
+            - BRONZE_POST_TOPIC=bronze_reddit_posts
+            - BRONZE_COMMENT_TOPIC=bronze_reddit_comments
+            - BRONZE_METADATA_TOPIC=bronze_reddit_metadata
+            - PROMETHEUS_METRICS_PORT=8000
+        volumes:
+            - ./:/app:cached,z
+        depends_on:
+            kafka:
+                condition: service_healthy
+        restart: unless-stopped
+        command: python social-media-web-scrapping/bronze_layer.py
 
-  # silver-layer:
-  #       build:
-  #         context: ./social-media-web-scrapping
-  #         dockerfile: Dockerfile.base
-  #       container_name: silver-layer-processor
-  #       networks:
-  #           - kafka-network
-  #       environment:
-  #           - KAFKA_BROKER=kafka:9092
-  #           - KAFKA_GROUP_ID=silver-layer-processor
-  #           - BRONZE_POST_TOPIC=bronze_reddit_posts
-  #           - BRONZE_COMMENT_TOPIC=bronze_reddit_comments
-  #           - SILVER_POST_TOPIC=silver_reddit_posts
-  #           - SILVER_COMMENT_TOPIC=silver_reddit_comments
-  #       volumes:
-  #           - ./:/app:cached,z
-  #       depends_on:
-  #           kafka:
-  #               condition: service_healthy
-  #       restart: unless-stopped
-  #       command: python social-media-web-scrapping/silver_layer.py
+  silver-layer:
+        build:
+          context: ./social-media-web-scrapping
+          dockerfile: Dockerfile.base
+        container_name: silver-layer-processor
+        networks:
+            - kafka-network
+            - observability-network
+        ports:
+            - '8003:8001'  # Prometheus metrics
+        environment:
+            - KAFKA_BROKER=kafka:9092
+            - KAFKA_GROUP_ID=silver-layer-processor
+            - BRONZE_POST_TOPIC=bronze_reddit_posts
+            - BRONZE_COMMENT_TOPIC=bronze_reddit_comments
+            - SILVER_POST_TOPIC=silver_reddit_posts
+            - SILVER_COMMENT_TOPIC=silver_reddit_comments
+            - SILVER_PROMETHEUS_METRICS_PORT=8001
+        volumes:
+            - ./:/app:cached,z
+        depends_on:
+            kafka:
+                condition: service_healthy
+        restart: unless-stopped
+        command: python social-media-web-scrapping/silver_layer.py
 
-  # gold-layer:
-  #       build:
-  #         context: ./social-media-web-scrapping
-  #         dockerfile: Dockerfile.gold
-  #       container_name: gold-layer-aggregator
-  #       networks:
-  #           - kafka-network
-  #       environment:
-  #           - KAFKA_BROKER=kafka:9092
-  #           - KAFKA_GROUP_ID=gold-layer-aggregator
-  #           - BRONZE_METADATA_TOPIC=bronze_metadata
-  #           - SILVER_POST_TOPIC=silver_reddit_posts
-  #           - SILVER_COMMENT_TOPIC=silver_reddit_comments
-  #           - GOLD_COMPANY_ANALYTICS_TOPIC=gold_company_analytics
-  #           - GOLD_SECTOR_TOPIC=gold_sector_analytics
-  #           - OUT_FILE_PATH=/app/gold_company_analytics.jsonl
-  #       volumes:
-  #           - ./:/app:cached,z
-  #       depends_on:
-  #           kafka:
-  #               condition: service_healthy
-  #       restart: unless-stopped
-  #       command: python social-media-web-scrapping/gold_layer.py
+  gold-layer:
+        build:
+          context: ./social-media-web-scrapping
+          dockerfile: Dockerfile.gold
+        container_name: gold-layer-aggregator
+        networks:
+            - kafka-network
+            - observability-network
+        ports:
+            - '8002:8002'  # Prometheus metrics
+        environment:
+            - KAFKA_BROKER=kafka:9092
+            - KAFKA_GROUP_ID=gold-layer-aggregator
+            - BRONZE_METADATA_TOPIC=bronze_metadata
+            - SILVER_POST_TOPIC=silver_reddit_posts
+            - SILVER_COMMENT_TOPIC=silver_reddit_comments
+            - GOLD_COMPANY_ANALYTICS_TOPIC=gold_company_analytics
+            - GOLD_SECTOR_TOPIC=gold_sector_analytics
+            - OUT_FILE_PATH=/app/gold_company_analytics.jsonl
+            - GOLD_PROMETHEUS_METRICS_PORT=8002
+        volumes:
+            - ./:/app:cached,z
+        depends_on:
+            kafka:
+                condition: service_healthy
+        restart: unless-stopped
+        command: python social-media-web-scrapping/gold_layer.py
 
   # # # Pathway Vector Store Pipeline (replaces Qdrant)
   # pathway-vector-pipeline:

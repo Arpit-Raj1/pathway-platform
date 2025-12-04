@@ -4,6 +4,127 @@ from datetime import datetime
 import re
 from html import unescape
 import requests
+import time
+from prometheus_client import start_http_server, Counter, Gauge, Histogram, Summary
+
+# -----------------------------------------
+# PROMETHEUS METRICS
+# -----------------------------------------
+# Counters (always increasing)
+POSTS_PROCESSED_TOTAL = Counter(
+    'silver_posts_processed_total',
+    'Total number of posts processed by silver layer',
+    ['status']  # success, filtered, error
+)
+
+POSTS_CLEANED_TOTAL = Counter(
+    'silver_posts_cleaned_total',
+    'Total number of posts that went through text cleaning'
+)
+
+TICKERS_EXTRACTED_TOTAL = Counter(
+    'silver_tickers_extracted_total',
+    'Total number of ticker symbols extracted'
+)
+
+COMPANY_INFERENCE_TOTAL = Counter(
+    'silver_company_inference_total',
+    'Total number of company inference API calls',
+    ['status']  # success, timeout, connection_error, error
+)
+
+KAFKA_MESSAGES_READ_TOTAL = Counter(
+    'silver_kafka_messages_read_total',
+    'Total number of messages read from Kafka',
+    ['topic']
+)
+
+KAFKA_MESSAGES_WRITTEN_TOTAL = Counter(
+    'silver_kafka_messages_written_total',
+    'Total number of messages written to Kafka',
+    ['topic', 'status']
+)
+
+QUALITY_FILTER_TOTAL = Counter(
+    'silver_quality_filter_total',
+    'Total number of posts evaluated by quality filter',
+    ['result']  # passed, filtered
+)
+
+# Gauges (current values)
+POSTS_IN_PIPELINE = Gauge(
+    'silver_posts_in_pipeline',
+    'Current number of posts being processed'
+)
+
+UNIQUE_SUBREDDITS = Gauge(
+    'silver_unique_subreddits',
+    'Number of unique subreddits seen'
+)
+
+PRIMARY_COMPANIES_DISCOVERED = Gauge(
+    'silver_primary_companies_discovered',
+    'Number of primary companies discovered in current batch'
+)
+
+AFFECTED_COMPANIES_DISCOVERED = Gauge(
+    'silver_affected_companies_discovered',
+    'Number of affected companies discovered in current batch'
+)
+
+LAST_PROCESSING_TIMESTAMP = Gauge(
+    'silver_last_processing_timestamp',
+    'Timestamp of last post processing'
+)
+
+MODEL_SERVICE_AVAILABLE = Gauge(
+    'silver_model_service_available',
+    'Whether the company model service is available (1=yes, 0=no)'
+)
+
+# Histograms (distributions)
+PROCESSING_DURATION = Histogram(
+    'silver_processing_duration_seconds',
+    'Time spent processing each post',
+    buckets=[0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5]
+)
+
+MODEL_INFERENCE_DURATION = Histogram(
+    'silver_model_inference_duration_seconds',
+    'Time spent on company model inference',
+    buckets=[0.01, 0.05, 0.1, 0.25, 0.5, 1, 2]
+)
+
+TEXT_LENGTH_HISTOGRAM = Histogram(
+    'silver_text_length_chars',
+    'Distribution of post text lengths (title + selftext)',
+    buckets=[50, 100, 250, 500, 1000, 2500, 5000, 10000]
+)
+
+TICKERS_PER_POST = Histogram(
+    'silver_tickers_per_post',
+    'Number of tickers extracted per post',
+    buckets=[0, 1, 2, 3, 5, 10, 20]
+)
+
+# Summary (quantiles)
+POST_SCORE_SUMMARY = Summary(
+    'silver_post_score',
+    'Summary of post scores in silver layer'
+)
+
+POST_COMMENTS_SUMMARY = Summary(
+    'silver_post_comments',
+    'Summary of comment counts in silver layer'
+)
+
+UPVOTE_RATIO_SUMMARY = Summary(
+    'silver_upvote_ratio',
+    'Summary of upvote ratios in silver layer'
+)
+
+# Metrics server configuration
+METRICS_PORT = int(os.environ.get("SILVER_PROMETHEUS_METRICS_PORT", "8001"))
 
 # Kafka configuration
 rdkafka_settings = {
@@ -49,6 +170,7 @@ class RedditPostSchema(pw.Schema):
 def clean_text(text):
     if not text:
         return ""
+    POSTS_CLEANED_TOTAL.inc()
     text = unescape(text)
     text = re.sub(r"https?://\S+", "", text)
     text = re.sub(r"\[([^\]]+)\]$$[^$$]+\)", r"\1", text)
@@ -107,6 +229,15 @@ def extract_ticker_symbols(text):
     }
 
     tickers = [t for t in set(tickers) if t not in exclude]
+    
+    # Track metrics
+    ticker_count = len(tickers)
+    if ticker_count > 0:
+        TICKERS_EXTRACTED_TOTAL.inc(ticker_count)
+        TICKERS_PER_POST.observe(ticker_count)
+    else:
+        TICKERS_PER_POST.observe(0)
+    
     return "|".join(tickers[:10]) if tickers else ""
 
 
@@ -124,11 +255,17 @@ def infer_companies(text: str) -> dict:
     if not text or len(text.strip()) < 10:
         return {"primary": "", "affected": ""}
 
+    start_time = time.time()
+    
     try:
         payload = {"text": text}
         resp = requests.post(MODEL_ENDPOINT, json=payload, timeout=MODEL_TIMEOUT)
         resp.raise_for_status()
         data = resp.json()
+
+        # Track inference duration
+        duration = time.time() - start_time
+        MODEL_INFERENCE_DURATION.observe(duration)
 
         # Expected response example:
         # {
@@ -143,16 +280,36 @@ def infer_companies(text: str) -> dict:
             "|".join(affected) if isinstance(affected, list) else str(affected)
         )
 
+        # Track metrics
+        COMPANY_INFERENCE_TOTAL.labels(status="success").inc()
+        MODEL_SERVICE_AVAILABLE.set(1)
+        
+        if primary:
+            PRIMARY_COMPANIES_DISCOVERED.set(len(primary) if isinstance(primary, list) else 1)
+        if affected:
+            AFFECTED_COMPANIES_DISCOVERED.set(len(affected) if isinstance(affected, list) else 1)
+
         return {"primary": primary_str, "affected": affected_str}
 
     except requests.exceptions.Timeout:
         # Fail-soft: don't break the pipeline if model is slow
+        duration = time.time() - start_time
+        MODEL_INFERENCE_DURATION.observe(duration)
+        COMPANY_INFERENCE_TOTAL.labels(status="timeout").inc()
+        MODEL_SERVICE_AVAILABLE.set(0)
         return {"primary": "", "affected": ""}
     except requests.exceptions.ConnectionError:
         # Model service not available
+        duration = time.time() - start_time
+        MODEL_INFERENCE_DURATION.observe(duration)
+        COMPANY_INFERENCE_TOTAL.labels(status="connection_error").inc()
+        MODEL_SERVICE_AVAILABLE.set(0)
         return {"primary": "", "affected": ""}
     except Exception as e:
         # Fail-soft: don't break the pipeline if model/API is down
+        duration = time.time() - start_time
+        MODEL_INFERENCE_DURATION.observe(duration)
+        COMPANY_INFERENCE_TOTAL.labels(status="error").inc()
         print(f"[Silver] Company model error: {e}")
         return {"primary": "", "affected": ""}
 
@@ -173,11 +330,43 @@ def infer_affected_companies(text: str) -> str:
 # QUALITY FILTER (optional)
 # -----------------------------------------
 def validate_post_quality(score, num_comments):
-    return score >= 5 or num_comments >= 3
+    is_quality = score >= 5 or num_comments >= 3
+    if is_quality:
+        QUALITY_FILTER_TOTAL.labels(result="passed").inc()
+    else:
+        QUALITY_FILTER_TOTAL.labels(result="filtered").inc()
+    return is_quality
 
 
 def now():
+    LAST_PROCESSING_TIMESTAMP.set(time.time())
     return datetime.utcnow().isoformat()
+
+
+# -----------------------------------------
+# POST PROCESSING WITH METRICS
+# -----------------------------------------
+def process_post_with_metrics(title, selftext, score, num_comments, upvote_ratio):
+    """Track post-level metrics during processing."""
+    start_time = time.time()
+    
+    # Track text length
+    text_length = len(title or "") + len(selftext or "")
+    TEXT_LENGTH_HISTOGRAM.observe(text_length)
+    
+    # Track engagement metrics
+    POST_SCORE_SUMMARY.observe(score)
+    POST_COMMENTS_SUMMARY.observe(num_comments)
+    UPVOTE_RATIO_SUMMARY.observe(upvote_ratio)
+    
+    # Track processing
+    POSTS_PROCESSED_TOTAL.labels(status="success").inc()
+    POSTS_IN_PIPELINE.inc()
+    
+    duration = time.time() - start_time
+    PROCESSING_DURATION.observe(duration)
+    
+    return True
 
 
 # -----------------------------------------
@@ -253,7 +442,33 @@ def process_posts():
     print(f"[Silver] Posts pipeline ready → {SILVER_POST_TOPIC}")
 
 
+# -----------------------------------------
+# METRICS SERVER
+# -----------------------------------------
+def start_metrics_server():
+    """Start the Prometheus metrics HTTP server"""
+    try:
+        start_http_server(METRICS_PORT)
+        print(f"[Silver Metrics] Prometheus metrics server started on port {METRICS_PORT}")
+        print(f"[Silver Metrics] Metrics available at http://localhost:{METRICS_PORT}/metrics")
+    except Exception as e:
+        print(f"[Silver Metrics] Warning: Could not start metrics server: {e}")
+
+
 if __name__ == "__main__":
-    print("[Silver Layer] Running Silver pipeline with company inference...")
+    print("=" * 70)
+    print("Silver Layer Pipeline - Reddit Post Processor")
+    print("=" * 70)
+    print(f"Kafka Broker: {rdkafka_settings['bootstrap.servers']}")
+    print(f"Input Topic: {BRONZE_POST_TOPIC}")
+    print(f"Output Topic: {SILVER_POST_TOPIC}")
+    print(f"Company Model Endpoint: {MODEL_ENDPOINT}")
+    print(f"Prometheus Metrics Port: {METRICS_PORT}")
+    print("=" * 70)
+    
+    # Start Prometheus metrics server
+    start_metrics_server()
+    
+    print("\n[Silver] Starting Pathway pipeline...")
     process_posts()
     pw.run()

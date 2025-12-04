@@ -2,6 +2,7 @@
 Bronze Layer: Automated Reddit Financial Data Ingestion via Search
 Searches Reddit for company names, stock tickers, and financial news
 Streams results to Kafka for downstream processing
+Exposes Prometheus metrics for monitoring
 """
 
 import os
@@ -13,8 +14,111 @@ import schedule
 from dotenv import load_dotenv
 import praw
 from typing import List, Dict, Set, Tuple
+from prometheus_client import start_http_server, Counter, Gauge, Histogram, Summary
+import threading
 
 load_dotenv()
+
+# -----------------------------------------
+# PROMETHEUS METRICS
+# -----------------------------------------
+# Counters (always increasing)
+POSTS_FETCHED_TOTAL = Counter(
+    'bronze_reddit_posts_fetched_total',
+    'Total number of Reddit posts fetched',
+    ['company_id', 'subreddit', 'query_type']
+)
+
+COMMENTS_FETCHED_TOTAL = Counter(
+    'bronze_reddit_comments_fetched_total',
+    'Total number of Reddit comments fetched',
+    ['subreddit']
+)
+
+SEARCH_QUERIES_TOTAL = Counter(
+    'bronze_reddit_search_queries_total',
+    'Total number of search queries executed',
+    ['query_type', 'status']
+)
+
+KAFKA_MESSAGES_SENT_TOTAL = Counter(
+    'bronze_kafka_messages_sent_total',
+    'Total number of messages sent to Kafka',
+    ['topic', 'status']
+)
+
+FETCH_CYCLES_TOTAL = Counter(
+    'bronze_fetch_cycles_total',
+    'Total number of fetch cycles completed',
+    ['status']
+)
+
+POSTS_FILTERED_TOTAL = Counter(
+    'bronze_reddit_posts_filtered_total',
+    'Total number of posts filtered out as irrelevant',
+    ['reason']
+)
+
+# Gauges (current values)
+POSTS_LAST_FETCH = Gauge(
+    'bronze_reddit_posts_last_fetch',
+    'Number of posts fetched in last fetch cycle'
+)
+
+COMMENTS_LAST_FETCH = Gauge(
+    'bronze_reddit_comments_last_fetch',
+    'Number of comments fetched in last fetch cycle'
+)
+
+UNIQUE_SUBREDDITS_LAST_FETCH = Gauge(
+    'bronze_reddit_unique_subreddits_last_fetch',
+    'Number of unique subreddits in last fetch'
+)
+
+COMPANIES_COVERED_LAST_FETCH = Gauge(
+    'bronze_reddit_companies_covered_last_fetch',
+    'Number of companies with posts in last fetch'
+)
+
+PROCESSED_POST_IDS_COUNT = Gauge(
+    'bronze_reddit_processed_post_ids_count',
+    'Number of post IDs in deduplication cache'
+)
+
+# Histograms (distributions)
+FETCH_DURATION_SECONDS = Histogram(
+    'bronze_fetch_duration_seconds',
+    'Time spent on fetch cycles',
+    buckets=[10, 30, 60, 120, 300, 600, 1200, 1800]
+)
+
+SEARCH_DURATION_SECONDS = Histogram(
+    'bronze_search_duration_seconds',
+    'Time spent on individual searches',
+    ['query_type'],
+    buckets=[0.5, 1, 2, 5, 10, 30]
+)
+
+POSTS_PER_SEARCH_HISTOGRAM = Histogram(
+    'bronze_posts_per_search',
+    'Number of posts returned per search query',
+    ['query_type'],
+    buckets=[0, 1, 5, 10, 15, 20, 25, 50]
+)
+
+# Summary (quantiles)
+POST_SCORE_SUMMARY = Summary(
+    'bronze_reddit_post_score',
+    'Summary of Reddit post scores'
+)
+
+POST_COMMENTS_SUMMARY = Summary(
+    'bronze_reddit_post_num_comments',
+    'Summary of number of comments per post'
+)
+
+# Metrics server configuration
+METRICS_PORT = int(os.getenv("PROMETHEUS_METRICS_PORT", "8000"))
 
 # Reddit API Configuration
 reddit = praw.Reddit(
@@ -455,7 +559,8 @@ def search_reddit(
     limit: int = POSTS_PER_SEARCH,
     time_filter: str = SEARCH_TIME_FILTER,
     sort: str = SEARCH_SORT,
-    subreddit: str = None  # type: ignore
+    subreddit: str = None,  # type: ignore
+    query_type: str = "unknown"
 ) -> List:
     """
     Search Reddit for posts matching the query.
@@ -466,10 +571,12 @@ def search_reddit(
         time_filter: Time filter (hour, day, week, month, year, all)
         sort: Sort method (relevance, hot, top, new, comments)
         subreddit: Optional - limit search to specific subreddit
+        query_type: Type of query for metrics tracking
     
     Returns:
         List of submission objects
     """
+    start_time = time.time()
     try:
         if subreddit:
             # Search within specific subreddit
@@ -485,10 +592,17 @@ def search_reddit(
             limit=limit
         ))
         
+        # Track metrics
+        duration = time.time() - start_time
+        SEARCH_DURATION_SECONDS.labels(query_type=query_type).observe(duration)
+        SEARCH_QUERIES_TOTAL.labels(query_type=query_type, status="success").inc()
+        POSTS_PER_SEARCH_HISTOGRAM.labels(query_type=query_type).observe(len(results))
+        
         return results
     
     except Exception as e:
         print(f"  [Search Error] Query '{query}': {e}")
+        SEARCH_QUERIES_TOTAL.labels(query_type=query_type, status="error").inc()
         return []
 
 
@@ -506,11 +620,14 @@ def process_submission(
     """
     # Skip if already processed
     if submission.id in processed_post_ids:
+        POSTS_FILTERED_TOTAL.labels(reason="duplicate").inc()
         return None, []  # type: ignore
     
     # Get company info for relevance filtering
     ticker = search_metadata.get("ticker", "")
     company_name = search_metadata.get("company_name", "")
+    company_id = search_metadata.get("company_id", "unknown")
+    query_type = search_metadata.get("query_type", "unknown")
     
     # Filter: Check if post is actually relevant to this company
     if ticker or company_name:  # Only filter if we have company context
@@ -521,9 +638,11 @@ def process_submission(
             company_name
         ):
             # Post doesn't seem relevant to the company - skip
+            POSTS_FILTERED_TOTAL.labels(reason="irrelevant").inc()
             return None, []  # type: ignore
     
     processed_post_ids.add(submission.id)
+    subreddit_name = str(submission.subreddit)
     
     # Bronze: Store RAW post data with search context
     post_data = {
@@ -536,7 +655,7 @@ def process_submission(
         "created_utc": datetime.fromtimestamp(
             submission.created_utc, tz=timezone.utc
         ).isoformat(),
-        "subreddit": str(submission.subreddit),
+        "subreddit": subreddit_name,
         "url": submission.url,
         "author": str(submission.author) if submission.author else "[deleted]",
         "permalink": f"https://reddit.com{submission.permalink}",
@@ -556,12 +675,26 @@ def process_submission(
         "layer": "bronze",
     }
     
+    # Track post metrics
+    POSTS_FETCHED_TOTAL.labels(
+        company_id=company_id,
+        subreddit=subreddit_name,
+        query_type=query_type
+    ).inc()
+    POST_SCORE_SUMMARY.observe(submission.score)
+    POST_COMMENTS_SUMMARY.observe(submission.num_comments)
+    
     # Send post to Kafka
-    producer.produce(
-        BRONZE_POST_TOPIC,
-        key=post_data["post_id"].encode("utf-8"),
-        value=json.dumps(post_data).encode("utf-8"),
-    )
+    try:
+        producer.produce(
+            BRONZE_POST_TOPIC,
+            key=post_data["post_id"].encode("utf-8"),
+            value=json.dumps(post_data).encode("utf-8"),
+        )
+        KAFKA_MESSAGES_SENT_TOTAL.labels(topic=BRONZE_POST_TOPIC, status="success").inc()
+    except Exception as e:
+        KAFKA_MESSAGES_SENT_TOTAL.labels(topic=BRONZE_POST_TOPIC, status="error").inc()
+        print(f"    Error sending post to Kafka: {e}")
     
     # Fetch top comments
     comments_data = []
@@ -579,7 +712,7 @@ def process_submission(
                     ).isoformat(),
                     "author": str(comment.author) if comment.author else "[deleted]",
                     "parent_id": comment.parent_id,
-                    "subreddit": str(submission.subreddit),
+                    "subreddit": subreddit_name,
                     # Search context
                     "search_query": search_metadata.get("search_query", ""),
                     "matched_company_id": search_metadata.get("company_id", ""),
@@ -590,11 +723,18 @@ def process_submission(
                     "layer": "bronze",
                 }
                 
-                producer.produce(
-                    BRONZE_COMMENT_TOPIC,
-                    key=comment_data["comment_id"].encode("utf-8"),
-                    value=json.dumps(comment_data).encode("utf-8"),
-                )
+                try:
+                    producer.produce(
+                        BRONZE_COMMENT_TOPIC,
+                        key=comment_data["comment_id"].encode("utf-8"),
+                        value=json.dumps(comment_data).encode("utf-8"),
+                    )
+                    KAFKA_MESSAGES_SENT_TOTAL.labels(topic=BRONZE_COMMENT_TOPIC, status="success").inc()
+                    COMMENTS_FETCHED_TOTAL.labels(subreddit=subreddit_name).inc()
+                except Exception as e:
+                    KAFKA_MESSAGES_SENT_TOTAL.labels(topic=BRONZE_COMMENT_TOPIC, status="error").inc()
+                    print(f"    Error sending comment to Kafka: {e}")
+                
                 comments_data.append(comment_data)
     
     except Exception as e:
@@ -707,6 +847,7 @@ def fetch_reddit_news():
     Filters out general market noise.
     """
     print(f"\n[{datetime.now(timezone.utc).isoformat()}] Starting Reddit search fetch...")
+    fetch_start_time = time.time()
     
     # Load company data
     companies = load_companies()
@@ -743,15 +884,17 @@ def fetch_reddit_news():
     for i, query_info in enumerate(search_queries):
         search_query = query_info["search_query"]
         company_id = query_info["company_id"]
+        query_type = query_info.get("query_type", "unknown")
         
-        print(f"  [{i+1}/{len(search_queries)}] Searching: '{search_query}' ({query_info['query_type']})")
+        print(f"  [{i+1}/{len(search_queries)}] Searching: '{search_query}' ({query_type})")
         
-        # Execute search
+        # Execute search with query_type for metrics
         results = search_reddit(
             query=search_query,
             limit=POSTS_PER_SEARCH,
             time_filter=SEARCH_TIME_FILTER,
-            sort=SEARCH_SORT
+            sort=SEARCH_SORT,
+            query_type=query_type
         )
         
         posts_from_query = 0
@@ -795,16 +938,32 @@ def fetch_reddit_news():
     metadata["unique_subreddits"] = len(metadata["posts_by_subreddit"])
     
     # Send metadata to Kafka
-    producer.produce(
-        BRONZE_METADATA_TOPIC,
-        value=json.dumps(metadata).encode("utf-8")
-    )
+    try:
+        producer.produce(
+            BRONZE_METADATA_TOPIC,
+            value=json.dumps(metadata).encode("utf-8")
+        )
+        KAFKA_MESSAGES_SENT_TOTAL.labels(topic=BRONZE_METADATA_TOPIC, status="success").inc()
+    except Exception as e:
+        KAFKA_MESSAGES_SENT_TOTAL.labels(topic=BRONZE_METADATA_TOPIC, status="error").inc()
+        print(f"Error sending metadata to Kafka: {e}")
     
     producer.flush()
+    
+    # Update Prometheus gauges for last fetch
+    fetch_duration = time.time() - fetch_start_time
+    FETCH_DURATION_SECONDS.observe(fetch_duration)
+    POSTS_LAST_FETCH.set(len(all_posts))
+    COMMENTS_LAST_FETCH.set(len(all_comments))
+    UNIQUE_SUBREDDITS_LAST_FETCH.set(len(metadata["posts_by_subreddit"]))
+    COMPANIES_COVERED_LAST_FETCH.set(len(metadata["posts_by_company"]))
+    PROCESSED_POST_IDS_COUNT.set(len(processed_post_ids))
+    FETCH_CYCLES_TOTAL.labels(status="success").inc()
     
     print(f"\n  ✓ Fetched {len(all_posts)} unique posts and {len(all_comments)} comments")
     print(f"  ✓ From {len(metadata['posts_by_subreddit'])} different subreddits")
     print(f"  ✓ Covering {len(metadata['posts_by_company'])} companies/topics")
+    print(f"  ✓ Fetch completed in {fetch_duration:.2f} seconds")
     
     return all_posts, all_comments
 
@@ -818,13 +977,24 @@ def fetch_all_reddit_data():
 
 
 def scheduled_fetch():
-    """Wrapper for scheduled execution"""
+    """Wrapper for scheduled execution with error tracking"""
     try:
         fetch_reddit_news()
     except Exception as e:
+        FETCH_CYCLES_TOTAL.labels(status="error").inc()
         print(f"Error during scheduled fetch: {e}")
         import traceback
         traceback.print_exc()
+
+
+def start_metrics_server():
+    """Start the Prometheus metrics HTTP server in a background thread"""
+    try:
+        start_http_server(METRICS_PORT)
+        print(f"[Metrics] Prometheus metrics server started on port {METRICS_PORT}")
+        print(f"[Metrics] Metrics available at http://localhost:{METRICS_PORT}/metrics")
+    except Exception as e:
+        print(f"[Metrics] Warning: Could not start metrics server: {e}")
 
 
 def main():
@@ -838,7 +1008,11 @@ def main():
     print(f"Search Time Filter: {SEARCH_TIME_FILTER}")
     print(f"Search Sort: {SEARCH_SORT}")
     print(f"Output Topics: {BRONZE_POST_TOPIC}, {BRONZE_COMMENT_TOPIC}")
+    print(f"Prometheus Metrics Port: {METRICS_PORT}")
     print("=" * 70)
+
+    # Start Prometheus metrics server
+    start_metrics_server()
 
     # Initial fetch
     print("\n[Scheduler] Running initial fetch...")

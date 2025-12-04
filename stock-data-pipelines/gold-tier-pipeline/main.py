@@ -1,6 +1,7 @@
 import os
 import json
 import logging
+import math
 import joblib
 import torch
 import time
@@ -30,6 +31,38 @@ DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
+def clamp(value, min, max):
+    if value < min:
+        return min
+    elif value > max:
+        return max
+    return value
+
+def calculate_ta_sentiment(data):
+    score = 0
+    max_possible_score = 4.0
+    
+    macd = data.get('macd', 0)
+    signal = data.get('macd_signal', 0)
+    if macd > signal: score += 1
+    elif macd < signal: score -= 1
+
+    rsi = data.get('rsi_14', 50)
+    if rsi > 60: score += 1  
+    elif rsi < 40: score -= 1
+
+    sma_20 = data.get('sma_20', 0)
+    sma_60 = data.get('sma_60', 0)
+    if sma_20 > sma_60: score += 1
+    elif sma_20 < sma_60: score -= 1
+
+    close = data.get('close', 0)
+    if close > sma_20: score += 1
+    elif close < sma_20: score -= 1
+
+    normalized_score = (score + max_possible_score) / (max_possible_score * 2)
+    
+    return clamp(normalized_score, 0.0, 1.0)
 
 class TrainingService:
     def __init__(self):
@@ -151,9 +184,13 @@ def main():
                 for i, prob in enumerate(probs):
                     meta = inf_batch_meta[i]
                     action = "BUY" if prob > THRESHOLD else "HOLD"
+                    ta_score = calculate_ta_sentiment(meta)
                     res = {
-                        "ticker": meta.get('ticker'), "action": action, 
-                        "confidence": float(prob), "price": meta.get('close'),
+                        "ticker": meta.get('ticker'),
+                        "action": action, 
+                        "buy_confidence": clamp((0.7 - float(prob)) / 0.7, 0, 1),
+                        "price": meta.get('close'),
+                        "ta_score": ta_score,
                         "timestamp": meta.get('timestamp_ms')
                     }
                     producer.produce(OUTPUT_TOPIC, key=meta.get('ticker'), value=json.dumps(res))
@@ -163,15 +200,15 @@ def main():
                 inf_batch_meta = []
                 consumer.commit()
 
-            if len(train_batch_X) >= BATCH_SIZE:
-                loss = train_service.train_batch(
-                    torch.tensor(np.stack(train_batch_X), dtype=torch.float32),
-                    torch.tensor(train_batch_y, dtype=torch.float32)
-                )
-                logger.info(f"Updated Model Weights | Loss: {loss:.4f} | Samples: {len(train_batch_X)}")
+            # if len(train_batch_X) >= BATCH_SIZE:
+            #     loss = train_service.train_batch(
+            #         torch.tensor(np.stack(train_batch_X), dtype=torch.float32),
+            #         torch.tensor(train_batch_y, dtype=torch.float32)
+            #     )
+            #     logger.info(f"Updated Model Weights | Loss: {loss:.4f} | Samples: {len(train_batch_X)}")
                 
-                train_batch_X = []
-                train_batch_y = []
+            #     train_batch_X = []
+            #     train_batch_y = []
 
     except KeyboardInterrupt:
         pass
