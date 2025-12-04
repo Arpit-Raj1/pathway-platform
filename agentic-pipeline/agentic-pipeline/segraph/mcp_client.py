@@ -7,6 +7,7 @@ from prometheus_client import start_http_server, Counter
 
 PATHWAY_MCP_URL = os.getenv("PATHWAY_MCP_URL","http://localhost:8123/mcp")
 client = Client(PATHWAY_MCP_URL)
+start_http_server(8000)
 
 #Create a map of metrics which we will be tracking
 metrics = {}

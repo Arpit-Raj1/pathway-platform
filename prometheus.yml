@@ -10,6 +10,12 @@ scrape_configs:
   #   static_configs:
   #     - targets: ['kafka:9999']
   #
-  - job_name: 'kafka-exporter'
+  - job_name: 'stock-silver-tier-pipeline'
     static_configs:
-      - targets: ['kafka-exporter:9308']
+      - targets: ['stock-silver-tier-pipeline:10001']
+  - job_name: 'client-backend'
+    static_configs:
+      - targets: ['client-backend:4000']
+  - job_name: 'agentic-pipeline-chatbot'
+    static_configs:
+      - targets: ['agentic-pipeline-chatbot:8000']
