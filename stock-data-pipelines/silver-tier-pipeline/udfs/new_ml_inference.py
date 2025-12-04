@@ -2,7 +2,7 @@ import pathway as pw
 import logging
 import datetime
 
-from utils import *
+from util.utils import *
 
 logging.basicConfig(
     level=logging.INFO,
