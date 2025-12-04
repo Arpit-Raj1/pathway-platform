@@ -20,3 +20,7 @@ schedule==1.2.2
 # Embeddings for Pathway VectorStoreServer and semantic matching
 sentence-transformers>=2.2.0
 numpy>=1.24.0
+
+
+# Prometheus metrics
+prometheus_client==0.21.0

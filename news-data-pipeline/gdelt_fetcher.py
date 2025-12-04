@@ -26,6 +26,55 @@ logger = logging.getLogger(__name__)
 class GDELTFetcher:
     """Fetches GDELT 2.0 data and publishes to Kafka"""
 
+    # Target countries (ISO 2-letter codes)
+    # India, China, Russia, EU countries, Australia, USA
+    TARGET_COUNTRIES = {
+        # Primary targets
+        "IN",  # India
+        "CH",  # China
+        "RS",  # Russia
+        "US",  # USA
+        "AS",  # Australia
+        # # EU member countries
+        # "AU",  # Austria
+        # "BE",  # Belgium
+        # "BG",  # Bulgaria
+        # "HR",  # Croatia
+        # "CY",  # Cyprus
+        # "EZ",  # Czech Republic (GDELT uses EZ)
+        # "DA",  # Denmark (GDELT uses DA)
+        # "EN",  # Estonia (GDELT uses EN)
+        # "FI",  # Finland
+        # "FR",  # France
+        # "GM",  # Germany (GDELT uses GM)
+        # "GR",  # Greece
+        # "HU",  # Hungary
+        # "EI",  # Ireland (GDELT uses EI)
+        # "IT",  # Italy
+        # "LG",  # Latvia (GDELT uses LG)
+        # "LH",  # Lithuania (GDELT uses LH)
+        # "LU",  # Luxembourg
+        # "MT",  # Malta
+        # "NL",  # Netherlands
+        # "PL",  # Poland
+        # "PO",  # Portugal (GDELT uses PO)
+        # "RO",  # Romania
+        # "LO",  # Slovakia (GDELT uses LO)
+        # "SI",  # Slovenia
+        # "SP",  # Spain (GDELT uses SP)
+        # "SW",  # Sweden (GDELT uses SW)
+        # # UK (post-Brexit but still relevant)
+        # "UK",  # United Kingdom
+    }
+
+    # CAMEO event codes for highly critical events (war, military action, violence)
+    # 19X = Military actions, 20X = Unconventional mass violence
+    CRITICAL_EVENT_ROOT_CODES = {"19", "20"}
+
+    # GoldsteinScale threshold for high-impact negative events
+    # Values range from -10 (most conflictual) to +10 (most cooperative)
+    CRITICAL_GOLDSTEIN_THRESHOLD = -7.0
+
     def __init__(self, config_path: str = "config.yaml"):
         with open(config_path, "r") as file:
             self.config = yaml.safe_load(file)
@@ -50,6 +99,57 @@ class GDELTFetcher:
 
         self.last_processed_file = None
         logger.info(f"GDELT Fetcher initialized. Kafka broker: {self.kafka_broker}")
+        logger.info(f"Filtering for {len(self.TARGET_COUNTRIES)} target countries and critical events")
+
+    def is_target_country(self, event: Dict) -> bool:
+        """
+        Check if event involves a target country.
+        Checks Actor1, Actor2, and Action geography country codes.
+        """
+        country_fields = [
+            "Actor1CountryCode",
+            "Actor2CountryCode",
+            "Actor1Geo_CountryCode",
+            "Actor2Geo_CountryCode",
+            "ActionGeo_CountryCode",
+        ]
+
+        for field in country_fields:
+            country_code = event.get(field)
+            if country_code and country_code in self.TARGET_COUNTRIES:
+                return True
+        return False
+
+    def is_critical_event(self, event: Dict) -> bool:
+        """
+        Check if event is highly critical (war, military action, mass violence).
+        Uses EventRootCode and GoldsteinScale to determine criticality.
+        """
+        # Check if event root code indicates military/violent action
+        event_root_code = event.get("EventRootCode")
+        if event_root_code and str(event_root_code) in self.CRITICAL_EVENT_ROOT_CODES:
+            return True
+
+        # Check if GoldsteinScale indicates severe conflict
+        goldstein_scale = event.get("GoldsteinScale")
+        if goldstein_scale is not None and goldstein_scale <= self.CRITICAL_GOLDSTEIN_THRESHOLD:
+            return True
+
+        return False
+
+    def filter_events(self, events: List[Dict]) -> List[Dict]:
+        """
+        Filter events to only include:
+        1. Events from target countries (India, China, Russia, EU, Australia, USA)
+        2. Highly critical events (war, military action, mass violence) regardless of country
+        """
+        filtered = []
+        for event in events:
+            if self.is_target_country(event) or self.is_critical_event(event):
+                filtered.append(event)
+
+        logger.info(f"Filtered {len(filtered)} events from {len(events)} total events")
+        return filtered
 
     def get_latest_update_info(self) -> Optional[Dict[str, str]]:
         """
@@ -297,12 +397,19 @@ class GDELTFetcher:
                 events = self.download_and_parse_events(events_url)
 
                 if events:
-                    # Publish to Kafka
-                    published = self.publish_to_kafka(events)
+                    # Filter events for target countries and critical events
+                    filtered_events = self.filter_events(events)
 
-                    if published > 0:
+                    if filtered_events:
+                        # Publish filtered events to Kafka
+                        published = self.publish_to_kafka(filtered_events)
+
+                        if published > 0:
+                            self.last_processed_file = events_url
+                            logger.info(f"Successfully processed update: {events_url}")
+                    else:
+                        logger.info("No relevant events after filtering")
                         self.last_processed_file = events_url
-                        logger.info(f"Successfully processed update: {events_url}")
 
                 # Wait for next update
                 logger.info(f"Waiting {self.poll_interval} seconds for next update...")

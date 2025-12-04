@@ -2,6 +2,7 @@
 Enhanced Gold Layer: Direct Human-Readable Report Generation
 Combines aggregation and report generation into a single pipeline
 Output: Clean, hierarchical JSON organized by Sector -> Companies -> Posts
+Exposes Prometheus metrics for monitoring
 """
 
 import os
@@ -11,6 +12,110 @@ from datetime import datetime
 from collections import defaultdict
 from typing import List, Dict, Any
 from company_tagger import CompanyTagger
+from prometheus_client import start_http_server, Counter, Gauge, Histogram, Summary
+import threading
+import time
+
+# -----------------------------------------
+# PROMETHEUS METRICS
+# -----------------------------------------
+# Counters (always increasing)
+POSTS_PROCESSED_TOTAL = Counter(
+    'gold_posts_processed_total',
+    'Total number of posts processed by gold layer',
+    ['sector']
+)
+
+SECTORS_GENERATED_TOTAL = Counter(
+    'gold_sectors_generated_total',
+    'Total number of sector reports generated',
+    ['sector']
+)
+
+COMPANIES_TAGGED_TOTAL = Counter(
+    'gold_companies_tagged_total',
+    'Total number of company tagging operations',
+    ['status']
+)
+
+KAFKA_MESSAGES_WRITTEN_TOTAL = Counter(
+    'gold_kafka_messages_written_total',
+    'Total number of messages written to Kafka',
+    ['topic', 'status']
+)
+
+SECTOR_INFERENCE_TOTAL = Counter(
+    'gold_sector_inference_total',
+    'Total number of sector inference operations',
+    ['method']  # company_lookup, tagger_discovery, keyword_inference
+)
+
+# Gauges (current values)
+POSTS_PER_SECTOR = Gauge(
+    'gold_posts_per_sector',
+    'Number of posts in each sector',
+    ['sector']
+)
+
+COMPANIES_PER_SECTOR = Gauge(
+    'gold_companies_per_sector',
+    'Number of companies in each sector',
+    ['sector']
+)
+
+TOTAL_SECTORS_ACTIVE = Gauge(
+    'gold_total_sectors_active',
+    'Total number of active sectors'
+)
+
+TOTAL_POSTS_IN_PIPELINE = Gauge(
+    'gold_total_posts_in_pipeline',
+    'Total posts currently in gold pipeline'
+)
+
+TOTAL_COMPANIES_DISCOVERED = Gauge(
+    'gold_total_companies_discovered',
+    'Total unique companies discovered'
+)
+
+LAST_REPORT_GENERATION_TIME = Gauge(
+    'gold_last_report_generation_timestamp',
+    'Timestamp of last report generation'
+)
+
+# Histograms (distributions)
+REPORT_GENERATION_DURATION = Histogram(
+    'gold_report_generation_duration_seconds',
+    'Time spent generating sector reports',
+    ['sector'],
+    buckets=[0.1, 0.5, 1, 2, 5, 10, 30, 60]
+)
+
+POSTS_PER_REPORT = Histogram(
+    'gold_posts_per_report',
+    'Number of posts per sector report',
+    buckets=[1, 5, 10, 25, 50, 100, 250, 500, 1000]
+)
+
+COMPANIES_PER_REPORT = Histogram(
+    'gold_companies_per_report',
+    'Number of companies per sector report',
+    buckets=[1, 2, 5, 10, 20, 50, 100]
+)
+
+# Summary (quantiles)
+POST_ENGAGEMENT_SUMMARY = Summary(
+    'gold_post_engagement',
+    'Summary of post engagement scores in gold layer'
+)
+
+SECTOR_AVG_SCORE_SUMMARY = Summary(
+    'gold_sector_avg_score',
+    'Summary of average scores per sector'
+)
+
+# Metrics server configuration
+METRICS_PORT = int(os.getenv("GOLD_PROMETHEUS_METRICS_PORT", "8002"))
 
 # Kafka config
 rdkafka_settings = {
@@ -650,10 +755,9 @@ def infer_sector_from_text(title: str, content: str = "") -> str:
 
     if sector_scores:
         # Return sector with highest score
-        return max(sector_scores, key=sector_scores.get)
+        return max(sector_scores, key=lambda s: sector_scores[s])
 
     return "Other"
-
 
 def get_first_company(primary: str, affected: str) -> str:
     """Get the first (most relevant) company."""
@@ -700,6 +804,7 @@ def discover_sectors_from_content(title: str, content: str) -> dict:
     Returns dict with sectors, primary_companies, and related_companies.
     """
     if COMPANY_TAGGER is None:
+        COMPANIES_TAGGED_TOTAL.labels(status="skipped").inc()
         return {"sectors": [], "primary_companies": [], "related_companies": []}
 
     try:
@@ -708,6 +813,7 @@ def discover_sectors_from_content(title: str, content: str) -> dict:
             content=content,
             include_sector_related=True
         )
+        COMPANIES_TAGGED_TOTAL.labels(status="success").inc()
         return {
             "sectors": result.get("sectors", []),
             "primary_company_ids": result.get("primary_company_ids", []),
@@ -717,6 +823,7 @@ def discover_sectors_from_content(title: str, content: str) -> dict:
         }
     except Exception as e:
         print(f"[Gold] Error in discover_sectors_from_content: {e}")
+        COMPANIES_TAGGED_TOTAL.labels(status="error").inc()
         return {"sectors": [], "primary_companies": [], "related_companies": []}
 
 
@@ -736,21 +843,25 @@ def determine_sector_smart(
     primary_list = split_pipe(primary_companies)
     for cid in primary_list:
         if cid in COMPANY_LOOKUP:
+            SECTOR_INFERENCE_TOTAL.labels(method="company_lookup").inc()
             return COMPANY_LOOKUP[cid]["sector"]
 
     affected_list = split_pipe(affected_companies)
     for cid in affected_list:
         if cid in COMPANY_LOOKUP:
+            SECTOR_INFERENCE_TOTAL.labels(method="company_lookup").inc()
             return COMPANY_LOOKUP[cid]["sector"]
 
     # Strategy 2: Use CompanyTagger to discover from content
     discovered = discover_sectors_from_content(title, selftext)
     discovered_sectors = discovered.get("sectors", [])
     if discovered_sectors:
+        SECTOR_INFERENCE_TOTAL.labels(method="tagger_discovery").inc()
         return discovered_sectors[0]  # Return first discovered sector
 
     # Strategy 3: Keyword-based inference
     inferred_sector = infer_sector_from_text(title, selftext)
+    SECTOR_INFERENCE_TOTAL.labels(method="keyword_inference").inc()
     return inferred_sector
 
 
@@ -920,6 +1031,7 @@ def build_human_readable_sector(
     post_details_tuple: tuple,
 ) -> str:
     """Build final human-readable sector report."""
+    start_time = time.time()
 
     # Deduplicate and enrich companies
     company_ids = list(company_ids_tuple) if company_ids_tuple else []
@@ -950,6 +1062,10 @@ def build_human_readable_sector(
             try:
                 post = json.loads(pd)
                 posts.append(post)
+                
+                # Track engagement metrics
+                engagement = post.get("engagement", {}).get("total_engagement", 0)
+                POST_ENGAGEMENT_SUMMARY.observe(engagement)
 
                 # Add post to relevant companies
                 for pc in post.get("primary_companies", []):
@@ -1027,6 +1143,22 @@ def build_human_readable_sector(
         "top_posts": top_posts_with_content[:50],  # Top 50 posts with full content
         "generated_at": datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC"),
     }
+
+    # Update Prometheus metrics
+    duration = time.time() - start_time
+    REPORT_GENERATION_DURATION.labels(sector=sector).observe(duration)
+    SECTORS_GENERATED_TOTAL.labels(sector=sector).inc()
+    POSTS_PER_SECTOR.labels(sector=sector).set(post_count)
+    COMPANIES_PER_SECTOR.labels(sector=sector).set(len(companies))
+    POSTS_PER_REPORT.observe(post_count)
+    COMPANIES_PER_REPORT.observe(len(companies))
+    LAST_REPORT_GENERATION_TIME.set(time.time())
+    
+    if avg_score:
+        SECTOR_AVG_SCORE_SUMMARY.observe(avg_score)
+    
+    # Track posts processed
+    POSTS_PROCESSED_TOTAL.labels(sector=sector).inc(post_count)
 
     print(output)
 
@@ -1136,6 +1268,33 @@ pw.io.kafka.write(
 # Write human-readable JSONL
 # pw.io.jsonlines.write(sector_final, "gold_readable_output.jsonl")
 
+
+# -----------------------------------------
+# METRICS SERVER
+# -----------------------------------------
+def start_metrics_server():
+    """Start the Prometheus metrics HTTP server in a background thread"""
+    try:
+        start_http_server(METRICS_PORT)
+        print(f"[Gold Metrics] Prometheus metrics server started on port {METRICS_PORT}")
+        print(f"[Gold Metrics] Metrics available at http://localhost:{METRICS_PORT}/metrics")
+    except Exception as e:
+        print(f"[Gold Metrics] Warning: Could not start metrics server: {e}")
+
+
 if __name__ == "__main__":
-    print("Gold Pipeline Started")
+    print("=" * 70)
+    print("Gold Layer Pipeline - Sector Analytics Generator")
+    print("=" * 70)
+    print(f"Kafka Broker: {rdkafka_settings['bootstrap.servers']}")
+    print(f"Input Topic: {POST_TOPIC}")
+    print(f"Output Topic: {GOLD_SECTOR_TOPIC}")
+    print(f"Companies File: {COMPANIES_FILE}")
+    print(f"Prometheus Metrics Port: {METRICS_PORT}")
+    print("=" * 70)
+    
+    # Start Prometheus metrics server
+    start_metrics_server()
+    
+    print("\n[Gold] Starting Pathway pipeline...")
     pw.run()

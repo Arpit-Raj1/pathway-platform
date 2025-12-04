@@ -246,10 +246,13 @@ def batch_tag_companies(
     titles: list[str],
     contents: list[str],
     extracted_contents: list[str],
+    country_codes: list[str],
+    event_categories: list[str],
 ) -> list[str]:
     """
     Pathway batch UDF: Tag companies for a batch of articles.
     Uses extracted key content for better tagging accuracy.
+    Passes country codes and event categories for geo-consistency and CAMEO gating.
     Returns JSON-encoded company tags for each article.
     """
     batch_size = len(titles)
@@ -264,11 +267,15 @@ def batch_tag_companies(
     # Separate articles with and without content
     articles_with_content = []
     content_indices = []
+    countries_with_content = []
+    categories_with_content = []
     
     for idx, (title, content, has_content) in enumerate(prepared):
         if has_content:
             articles_with_content.append((title, content))
             content_indices.append(idx)
+            countries_with_content.append(country_codes[idx] if idx < len(country_codes) else "")
+            categories_with_content.append(event_categories[idx] if idx < len(event_categories) else "")
     
     # Initialize all results with empty tags
     results = [json.dumps(_build_empty_company_tags()) for _ in range(batch_size)]
@@ -280,6 +287,8 @@ def batch_tag_companies(
             articles_with_content,
             include_sector_related=True,
             include_fuzzy=True,
+            article_countries=countries_with_content,
+            event_categories=categories_with_content,
         )
         for i, tag_result in enumerate(tag_results):
             results[content_indices[i]] = json.dumps(tag_result)
@@ -313,7 +322,9 @@ def tag_companies_and_create_text(
             title=article_title or "",
             content=main_content,
             include_sector_related=True,
-            include_fuzzy=True
+            include_fuzzy=True,
+            article_country=country_code or "",
+            event_category=event_category or "",
         )
         text_blocks = []
         if article_title:
@@ -513,6 +524,8 @@ events_with_tags = events_with_extracted.select(
         pw.this.article_title,
         pw.this.article_context,
         pw.this.extracted_content,
+        pw.this.country_code,
+        pw.this.event_category,
     ),
 )
 
