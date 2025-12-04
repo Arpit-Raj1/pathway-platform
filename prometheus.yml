@@ -13,6 +13,14 @@ scrape_configs:
   - job_name: 'stock-silver-tier-pipeline'
     static_configs:
       - targets: ['kafka-exporter:9308']
+      - targets: ['stock-silver-tier-pipeline:10001']
+      
+  - job_name: 'client-backend'
+    static_configs:
+      - targets: ['client-backend:4000']
+  - job_name: 'agentic-pipeline-chatbot'
+    static_configs:
+      - targets: ['agentic-pipeline-chatbot:8000']
 
   # Bronze Layer Reddit Fetcher metrics
   # Uses container name since bronze-layer is on observability-network
@@ -35,11 +43,3 @@ scrape_configs:
       - targets: ['silver-layer-processor:8001']
     metrics_path: '/metrics'
     scrape_interval: 15s
-      - targets: ['stock-silver-tier-pipeline:10001']
-      
-  - job_name: 'client-backend'
-    static_configs:
-      - targets: ['client-backend:4000']
-  - job_name: 'agentic-pipeline-chatbot'
-    static_configs:
-      - targets: ['agentic-pipeline-chatbot:8000']
