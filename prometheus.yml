@@ -75,3 +75,14 @@ scrape_configs:
       - targets: ['gdelt-gold-pipeline:8013']
     metrics_path: '/metrics'
     scrape_interval: 15s
+
+  # ===========================================
+  # FIRECRAWL WEB SCRAPER METRICS
+  # ===========================================
+  
+  # Firecrawl API - web scraping service
+  - job_name: 'firecrawl-api'
+    static_configs:
+      - targets: ['firecrawl-api:3002']
+    metrics_path: '/metrics'
+    scrape_interval: 15s
