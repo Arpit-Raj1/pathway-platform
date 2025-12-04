@@ -23,6 +23,14 @@ SOCIAL_VECTOR_STORE_HOST = os.environ.get('SOCIAL_VECTOR_STORE_HOST', 'localhost
 SOCIAL_VECTOR_STORE_PORT = int(os.environ.get('SOCIAL_VECTOR_STORE_PORT', 8766))
 SOCIAL_VECTOR_STORE_URL = f"http://{SOCIAL_VECTOR_STORE_HOST}:{SOCIAL_VECTOR_STORE_PORT}"
 
+# Similarity threshold for semantic search results (0.0 to 1.0)
+# Results below this threshold are filtered out when using semantic search fallback
+# Only applies when news/social is NOT filtered by metadata (tickers/sectors)
+SIMILARITY_THRESHOLD = float(os.environ.get('SIMILARITY_THRESHOLD', 0.5))
+
+# Social media similarity threshold (can be different from news)
+SOCIAL_SIMILARITY_THRESHOLD = float(os.environ.get('SOCIAL_SIMILARITY_THRESHOLD', 0.5))
+
 pw.set_license_key("53D6D3-E64618-EE9F61-E2599C-DA31DB-V3")
 
 rdkafka_settings = {
@@ -60,9 +68,39 @@ class WebRequestSchema(pw.Schema):
     query: str
     k: int  # Number of social media results to return
 
+
+def query_vector_store_with_filter(k: int = 5, metadata_filter: Optional[str] = None) -> list:
+    """
+    Query the Pathway Vector Store with strict metadata filter (no semantic query).
+    Uses a generic query since we're filtering by metadata.
+    
+    Args:
+        k: Number of results to return
+        metadata_filter: JMESPath filter expression for ticker-based filtering
+    
+    Returns:
+        List of matching documents with text, metadata, and distance scores
+    """
+    payload = {"query": "news", "k": k}  # Generic query, filtering is done by metadata
+    if metadata_filter:
+        payload["metadata_filter"] = metadata_filter
+    
+    try:
+        response = requests.post(
+            f"{VECTOR_STORE_URL}/v1/retrieve",
+            json=payload,
+            timeout=30
+        )
+        response.raise_for_status()
+        return response.json()
+    except Exception as e:
+        logger.error(f"Error querying vector store with filter: {e}")
+        return []
+
+
 def query_vector_store(query: str, k: int = 5, metadata_filter: Optional[str] = None) -> list:
     """
-    Query the Pathway Vector Store for relevant news documents.
+    Query the Pathway Vector Store for relevant news documents using semantic search.
     
     Args:
         query: Text query for similarity search
@@ -70,7 +108,7 @@ def query_vector_store(query: str, k: int = 5, metadata_filter: Optional[str] = 
         metadata_filter: Optional JMESPath filter expression
     
     Returns:
-        List of matching documents with text and metadata
+        List of matching documents with text, metadata, and distance scores
     """
     payload = {"query": query, "k": k}
     if metadata_filter:
@@ -118,6 +156,80 @@ def query_social_vector_store(query: str, k: int = 5, metadata_filter: Optional[
         return []
 
 
+def query_social_vector_store_with_filter(k: int = 5, metadata_filter: Optional[str] = None) -> list:
+    """
+    Query the Social Media Pathway Vector Store with strict metadata filter (no semantic query).
+    Uses a generic query since we're filtering by metadata.
+    
+    Args:
+        k: Number of results to return
+        metadata_filter: JMESPath filter expression for ticker-based filtering
+    
+    Returns:
+        List of matching documents with text, metadata, and distance scores
+    """
+    payload = {"query": "social media", "k": k}  # Generic query, filtering is done by metadata
+    if metadata_filter:
+        payload["metadata_filter"] = metadata_filter
+    
+    try:
+        response = requests.post(
+            f"{SOCIAL_VECTOR_STORE_URL}/v1/retrieve",
+            json=payload,
+            timeout=30
+        )
+        response.raise_for_status()
+        return response.json()
+    except Exception as e:
+        logger.error(f"Error querying social vector store with filter: {e}")
+        return []
+
+
+def deduplicate_results(results: list) -> list:
+    """
+    Remove duplicate results based on URL or unique identifiers.
+    
+    Args:
+        results: List of result dictionaries
+        
+    Returns:
+        Deduplicated list of results
+    """
+    seen_ids = set()
+    deduplicated = []
+    
+    for result in results:
+        if isinstance(result, dict):
+            metadata = result.get('metadata', {})
+            if not metadata:
+                metadata = result
+            
+            # Create unique ID based on URL, or fallback to text hash
+            url = metadata.get('url', '')
+            company_id = metadata.get('company_id', '')
+            doc_type = metadata.get('type', '')
+            text = result.get('text', result.get('content', ''))
+            
+            # Generate unique ID
+            if url:
+                unique_id = url
+            elif company_id and doc_type == 'company':
+                unique_id = f"company:{company_id}"
+            elif doc_type == 'sector':
+                unique_id = f"sector:{metadata.get('sector', '')}"
+            else:
+                # Fallback to text hash
+                unique_id = str(hash(text[:200] if text else str(result)))
+            
+            if unique_id not in seen_ids:
+                seen_ids.add(unique_id)
+                deduplicated.append(result)
+        else:
+            deduplicated.append(result)
+    
+    return deduplicated
+
+
 class StockDataTool(McpServable):
     def get_olhc_and_prediction(self, input_from_client: pw.Table) -> pw.Table:
         """
@@ -146,6 +258,8 @@ class StockDataTool(McpServable):
     def get_news(self, input_from_client: pw.Table) -> pw.Table:
         """
         Return relevant news articles for a given ticker by querying the Pathway Vector Store.
+        First tries strict ticker metadata filtering, then falls back to semantic search.
+        Includes deduplication to prevent multiple same results.
         """
 
         @pw.udf
@@ -154,45 +268,92 @@ class StockDataTool(McpServable):
             if not ticker:
                 return "No ticker provided"
             
-            # Query the vector store with ticker-related search
-            results = query_vector_store(
-                query=f"{ticker} company stock news",
+            ticker_upper = ticker.upper()
+            search_method = "STRICT_TICKER_FILTER"
+            
+            # Step 1: Try strict ticker-based metadata filtering first
+            # This searches for exact ticker matches in primary_tickers or company_tickers
+            ticker_filter = f"(contains(primary_tickers || `[]`, `{ticker_upper}`) || contains(company_tickers || `[]`, `{ticker_upper}`))"
+            results = query_vector_store_with_filter(
                 k=k,
-                metadata_filter=f"contains(primary_tickers || `[]`, `{ticker.upper()}`)"
+                metadata_filter=ticker_filter
             )
             
+            # Step 2: If no strict ticker matches, fall back to semantic search
             if not results:
-                # Fallback: try semantic search without metadata filter
+                search_method = "SEMANTIC_SEARCH"
+                logger.info(f"No strict ticker matches for {ticker_upper}, falling back to semantic search")
                 results = query_vector_store(
-                    query=f"{ticker} company stock news financial",
+                    query=f"{ticker} company stock news financial earnings",
                     k=k
                 )
+                
+                # Filter out results below similarity threshold for semantic search
+                if results:
+                    filtered_results = []
+                    for result in results:
+                        if isinstance(result, dict):
+                            distance = result.get('dist', result.get('distance', None))
+                            if distance is not None:
+                                similarity = max(0, 1 - (distance / 2))
+                                if similarity >= SIMILARITY_THRESHOLD:
+                                    filtered_results.append(result)
+                            else:
+                                # If no distance info, include the result
+                                filtered_results.append(result)
+                        else:
+                            filtered_results.append(result)
+                    results = filtered_results
+                    
+                    if not results:
+                        return f"No news found for ticker {ticker_upper} above similarity threshold ({SIMILARITY_THRESHOLD})"
             
             if not results:
-                return f"No news found for ticker {ticker}"
+                return f"No news found for ticker {ticker_upper}"
             
-            # Format results as a readable string
-            formatted = []
+            # Deduplicate results to prevent multiple same entries
+            results = deduplicate_results(results)
+            
+            # Format results with similarity scores
+            formatted = [f"🔍 Search Method: {search_method}\n"]
             for i, result in enumerate(results, 1):
                 if isinstance(result, dict):
-                    text = result.get('text', result.get('content', ''))[:500]
                     metadata = result.get('metadata', {})
+                    
+                    # Get similarity score (distance) - lower is better for L2, convert to similarity
+                    distance = result.get('dist', result.get('distance', None))
+                    if distance is not None:
+                        # Convert L2 distance to similarity score (0-1 scale)
+                        similarity = max(0, 1 - (distance / 2))
+                        similarity_str = f"{similarity:.3f}"
+                    else:
+                        similarity_str = "N/A"
+                    
                     title = metadata.get('article_title', 'N/A')
                     event_date = metadata.get('event_date', 'N/A')
                     sentiment = metadata.get('sentiment_category', 'N/A')
                     source_url = metadata.get('source_url', 'N/A')
                     tickers = metadata.get('primary_tickers', [])
+                    sectors = metadata.get('sectors', [])
+                    
+                    # Use full article_summary from metadata (not truncated)
+                    summary = metadata.get('article_summary', '')
+                    if not summary:
+                        # Fallback to text field if no summary in metadata
+                        summary = result.get('text', result.get('content', ''))
                     
                     formatted.append(
                         f"[{i}] Title: {title}\n"
-                        f"    Date: {event_date}\n"
-                        f"    Sentiment: {sentiment}\n"
-                        f"    Tickers: {tickers}\n"
-                        f"    URL: {source_url}\n"
-                        f"    Summary: {text[:300]}..."
+                        f"     Date: {event_date}\n"
+                        f"     Sentiment: {sentiment}\n"
+                        f"     Tickers: {tickers}\n"
+                        f"     Sectors: {sectors}\n"
+                        f"     Similarity Score: {similarity_str}\n"
+                        f"     URL: {source_url}\n"
+                        f"     Summary: {summary}"  # Full summary, no truncation
                     )
                 else:
-                    formatted.append(f"[{i}] {str(result)[:300]}")
+                    formatted.append(f"[{i}] {str(result)}")
             
             return "\n\n".join(formatted)
 
@@ -204,6 +365,8 @@ class StockDataTool(McpServable):
     def get_social(self, input_from_client: pw.Table) -> pw.Table:
         """
         Return relevant social media posts (Reddit) for a given ticker by querying the Social Media Vector Store.
+        Uses strict ticker filtering first, then falls back to semantic search with similarity threshold.
+        Includes deduplication to prevent multiple same results.
         """
 
         @pw.udf
@@ -212,34 +375,81 @@ class StockDataTool(McpServable):
             if not ticker:
                 return "No ticker provided"
             
-            # Query the social vector store with ticker-related search
-            # First try filtering by ticker in tickers_mentioned or ticker field
-            results = query_social_vector_store(
-                query=f"{ticker} stock discussion reddit",
-                k=k,
-                metadata_filter=f"(ticker == `{ticker.upper()}` || contains(tickers_mentioned || `[]`, `{ticker.upper()}`))"
+            ticker_upper = ticker.upper()
+            search_method = "STRICT_TICKER_FILTER"
+            
+            # Step 1: Try strict ticker-based metadata filtering first
+            # For posts: check tickers_mentioned array
+            # For companies: check ticker field
+            # For sectors: no ticker filter applies
+            ticker_filter = f"(contains(tickers_mentioned || `[]`, `{ticker_upper}`) || ticker == `{ticker_upper}` || contains(primary_company_names || `[]`, `{ticker}`))"
+            results = query_social_vector_store_with_filter(
+                k=k * 3,  # Request more to account for deduplication
+                metadata_filter=ticker_filter
             )
             
+            # Step 2: If no strict ticker matches, fall back to semantic search
             if not results:
-                # Fallback: try semantic search without metadata filter
+                search_method = "SEMANTIC_SEARCH"
+                logger.info(f"No strict ticker matches for {ticker_upper} in social data, falling back to semantic search")
                 results = query_social_vector_store(
-                    query=f"{ticker} company stock investment reddit discussion",
-                    k=k
+                    query=f"{ticker} stock investment discussion analysis",
+                    k=k * 3  # Request more to account for deduplication
                 )
+                
+                # Filter out results below similarity threshold for semantic search
+                if results:
+                    filtered_results = []
+                    for result in results:
+                        if isinstance(result, dict):
+                            distance = result.get('dist', result.get('distance', None))
+                            if distance is not None:
+                                # Convert L2 distance to similarity score (0-1 scale)
+                                similarity = max(0, 1 - (distance / 2))
+                                if similarity >= SOCIAL_SIMILARITY_THRESHOLD:
+                                    filtered_results.append(result)
+                            else:
+                                # If no distance info, include the result
+                                filtered_results.append(result)
+                        else:
+                            filtered_results.append(result)
+                    results = filtered_results
+                    
+                    if not results:
+                        return f"No social media discussions found for ticker {ticker_upper} above similarity threshold ({SOCIAL_SIMILARITY_THRESHOLD})"
             
             if not results:
-                return f"No social media discussions found for ticker {ticker}"
+                return f"No social media discussions found for ticker {ticker_upper}"
             
-            # Format results as a readable string
-            formatted = []
+            # Deduplicate results to prevent multiple same entries
+            results = deduplicate_results(results)
+            
+            # Limit to requested k after deduplication
+            results = results[:k]
+            
+            if not results:
+                return f"No unique social media discussions found for ticker {ticker_upper} after deduplication"
+            
+            # Format results with similarity scores
+            formatted = [f"🔍 Search Method: {search_method}\n📊 Found {len(results)} unique results for {ticker_upper}\n"]
             for i, result in enumerate(results, 1):
                 if isinstance(result, dict):
-                    text = result.get('text', result.get('content', ''))
                     metadata = result.get('metadata', {})
                     
                     # Handle both nested metadata and flat structure
                     if not metadata:
                         metadata = result
+                    
+                    # Get similarity score (distance) - lower is better for L2, convert to similarity
+                    distance = result.get('dist', result.get('distance', None))
+                    if distance is not None:
+                        similarity = max(0, 1 - (distance / 2))
+                        similarity_str = f"{similarity:.3f}"
+                    else:
+                        similarity_str = "N/A"
+                    
+                    # Get full text content instead of truncating
+                    text = result.get('text', result.get('content', ''))
                     
                     doc_type = metadata.get('type', 'post')
                     title = metadata.get('title', metadata.get('name', 'N/A'))
@@ -254,29 +464,35 @@ class StockDataTool(McpServable):
                     if doc_type == 'sector':
                         formatted.append(
                             f"[{i}] 📊 SECTOR: {sector}\n"
-                            f"    Total Engagement: {total_engagement}\n"
-                            f"    Summary: {text[:300]}..."
+                            f"     Total Engagement: {total_engagement}\n"
+                            f"     Similarity Score: {similarity_str}\n"
+                            f"     Summary: {text}"
                         )
                     elif doc_type == 'company':
                         company_ticker = metadata.get('ticker', 'N/A')
+                        company_name = metadata.get('name', title)
+                        description = metadata.get('description', '')
                         formatted.append(
-                            f"[{i}] 🏢 COMPANY: {title}\n"
-                            f"    Ticker: {company_ticker}\n"
-                            f"    Sector: {sector}\n"
-                            f"    Engagement: {total_engagement}\n"
-                            f"    Summary: {text[:300]}..."
+                            f"[{i}] 🏢 COMPANY: {company_name}\n"
+                            f"     Ticker: {company_ticker}\n"
+                            f"     Sector: {sector}\n"
+                            f"     Engagement: {total_engagement}\n"
+                            f"     Similarity Score: {similarity_str}\n"
+                            f"     Description: {description}\n"
+                            f"     Summary: {text}"
                         )
                     else:  # post
                         formatted.append(
-                            f"[{i}] 📝 POST: {title[:80] + '...' if len(str(title)) > 80 else title}\n"
-                            f"    Subreddit: r/{subreddit}\n"
-                            f"    Score: {score} | Comments: {num_comments}\n"
-                            f"    Tickers Mentioned: {tickers_mentioned}\n"
-                            f"    URL: {url[:60] + '...' if len(str(url)) > 60 else url}\n"
-                            f"    Content: {text[:250]}..."
+                            f"[{i}] 📝 POST: {title}\n"
+                            f"     Subreddit: r/{subreddit}\n"
+                            f"     Score: {score} | Comments: {num_comments}\n"
+                            f"     Tickers Mentioned: {tickers_mentioned}\n"
+                            f"     Similarity Score: {similarity_str}\n"
+                            f"     URL: {url}\n"
+                            f"     Content: {text}"
                         )
                 else:
-                    formatted.append(f"[{i}] {str(result)[:300]}")
+                    formatted.append(f"[{i}] {str(result)}")
             
             return "\n\n".join(formatted)
 

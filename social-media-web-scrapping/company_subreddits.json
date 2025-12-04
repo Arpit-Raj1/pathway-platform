@@ -1,228 +1,1104 @@
 {
-  "version": "1.0",
-  "last_updated": "2025-01-01T00:00:00Z",
+  "version": "3.0",
+  "last_updated": "2025-06-01T00:00:00Z",
   "companies": [
     {
-      "company_name": "Adani Enterprises Ltd.",
-      "industry": "Metals & Mining",
-      "symbol": "ADANIENT",
-      "series": "EQ",
-      "isin": "INE423A01024",
-      "linked_subreddits": ["Adani", "AdaniGroup", "AdaniStock"]
+      "rank": 1,
+      "company_name": "Reliance Industries Ltd.",
+      "industry": "Oil, Gas & Consumable Fuels",
+      "symbol": "RELIANCE",
+      "isin": "INE002A01018",
+      "sector_tags": ["Chemicals", "Telecom", "Retail", "Energy"],
+      "linked_subreddits": ["RelianceIndustries", "IndianStreetBets", "OilandGas", "telecom"]
     },
     {
-      "company_name": "Adani Ports and Special Economic Zone Ltd.",
-      "industry": "Services",
-      "symbol": "ADANIPORTS",
-      "series": "EQ",
-      "isin": "INE742F01042",
-      "linked_subreddits": ["Adani", "AdaniGroup", "AdaniStock"]
-    },
-    {
-      "company_name": "Apollo Hospitals Enterprise Ltd.",
-      "industry": "Healthcare",
-      "symbol": "APOLLOHOSP",
-      "series": "EQ",
-      "isin": "INE437A01024",
-      "linked_subreddits": []
-    },
-    {
-      "company_name": "Asian Paints Ltd.",
-      "industry": "Consumer Durables",
-      "symbol": "ASIANPAINT",
-      "series": "EQ",
-      "isin": "INE021A01026",
-      "linked_subreddits": []
-    },
-    {
-      "company_name": "Axis Bank Ltd.",
-      "industry": "Financial Services",
-      "symbol": "AXISBANK",
-      "series": "EQ",
-      "isin": "INE238A01034",
-      "linked_subreddits": ["HDFCBank", "ICICIBank", "KotakBank"]
-    },
-    {
-      "company_name": "Bajaj Auto Ltd.",
-      "industry": "Automobile and Auto Components",
-      "symbol": "BAJAJ-AUTO",
-      "series": "EQ",
-      "isin": "INE917I01010",
-      "linked_subreddits": ["TataMotors", "TeslaMotors", "NIO_Stock"]
-    },
-    {
-      "company_name": "Bajaj Finance Ltd.",
-      "industry": "Financial Services",
-      "symbol": "BAJFINANCE",
-      "series": "EQ",
-      "isin": "INE296A01032",
-      "linked_subreddits": ["Fintech"]
-    },
-    {
-      "company_name": "Bajaj Finserv Ltd.",
-      "industry": "Financial Services",
-      "symbol": "BAJAJFINSV",
-      "series": "EQ",
-      "isin": "INE918I01026",
-      "linked_subreddits": ["Fintech"]
-    },
-    {
-      "company_name": "Bharat Electronics Ltd.",
-      "industry": "Capital Goods",
-      "symbol": "BEL",
-      "series": "EQ",
-      "isin": "INE263A01024",
-      "linked_subreddits": []
-    },
-    {
-      "company_name": "Bharti Airtel Ltd.",
-      "industry": "Telecommunication",
-      "symbol": "BHARTIARTL",
-      "series": "EQ",
-      "isin": "INE397D01024",
-      "linked_subreddits": ["RelianceIndustries"]
-    },
-    {
-      "company_name": "Cipla Ltd.",
-      "industry": "Healthcare",
-      "symbol": "CIPLA",
-      "series": "EQ",
-      "isin": "INE059A01026",
-      "linked_subreddits": []
-    },
-    {
-      "company_name": "Coal India Ltd.",
-      "industry": "Oil Gas & Consumable Fuels",
-      "symbol": "COALINDIA",
-      "series": "EQ",
-      "isin": "INE522F01014",
-      "linked_subreddits": ["energy", "oil"]
-    },
-    {
-      "company_name": "HDFC Bank Ltd.",
-      "industry": "Financial Services",
-      "symbol": "HDFCBANK",
-      "series": "EQ",
-      "isin": "INE040A01034",
-      "linked_subreddits": ["HDFCBank", "ICICIBank", "KotakBank", "SBI"]
-    },
-    {
-      "company_name": "ICICI Bank Ltd.",
-      "industry": "Financial Services",
-      "symbol": "ICICIBANK",
-      "series": "EQ",
-      "isin": "INE090A01021",
-      "linked_subreddits": ["ICICIBank", "HDFCBank", "KotakBank"]
-    },
-    {
-      "company_name": "Infosys Ltd.",
-      "industry": "Information Technology",
-      "symbol": "INFY",
-      "series": "EQ",
-      "isin": "INE009A01021",
-      "linked_subreddits": ["Infosys", "TCS", "Wipro"]
-    },
-    {
+      "rank": 2,
       "company_name": "Tata Consultancy Services Ltd.",
       "industry": "Information Technology",
       "symbol": "TCS",
-      "series": "EQ",
       "isin": "INE467B01029",
-      "linked_subreddits": ["TCS", "Infosys", "Wipro"]
+      "sector_tags": ["IT", "Software", "Consulting"],
+      "linked_subreddits": ["TCS", "developersIndia", "consulting", "tech"]
     },
     {
-      "company_name": "Reliance Industries Ltd.",
-      "industry": "Oil Gas & Consumable Fuels",
-      "symbol": "RELIANCE",
-      "series": "EQ",
-      "isin": "INE002A01018",
-      "linked_subreddits": ["RelianceIndustries", "JioFinancial", "energy", "oil"]
+      "rank": 3,
+      "company_name": "HDFC Bank Ltd.",
+      "industry": "Financial Services",
+      "symbol": "HDFCBANK",
+      "isin": "INE040A01034",
+      "sector_tags": ["Banking", "Finance"],
+      "linked_subreddits": ["HDFCBank", "IndianStreetBets", "Banking", "Finance"]
     },
     {
-      "company_name": "Tata Motors Passenger Vehicles Ltd.",
-      "industry": "Automobile and Auto Components",
-      "symbol": "TMPV",
-      "series": "EQ",
-      "isin": "INE155A01022",
-      "linked_subreddits": ["TataMotors", "TeslaMotors", "NIO_Stock", "EVs"]
+      "rank": 4,
+      "company_name": "Bharti Airtel Ltd.",
+      "industry": "Telecommunication",
+      "symbol": "BHARTIARTL",
+      "isin": "INE397D01024",
+      "sector_tags": ["Telecom", "Phones"],
+      "linked_subreddits": ["IndianStreetBets", "telecom", "networking"]
     },
     {
-      "company_name": "Tech Mahindra Ltd.",
+      "rank": 5,
+      "company_name": "ICICI Bank Ltd.",
+      "industry": "Financial Services",
+      "symbol": "ICICIBANK",
+      "isin": "INE090A01021",
+      "sector_tags": ["Banking", "Finance"],
+      "linked_subreddits": ["ICICIBank", "IndianStreetBets", "Banking"]
+    },
+    {
+      "rank": 6,
+      "company_name": "Infosys Ltd.",
       "industry": "Information Technology",
-      "symbol": "TECHM",
-      "series": "EQ",
-      "isin": "INE669C01036",
-      "linked_subreddits": ["TCS", "Wipro", "Infosys"]
+      "symbol": "INFY",
+      "isin": "INE009A01021",
+      "sector_tags": ["IT", "Software"],
+      "linked_subreddits": ["Infosys", "developersIndia", "technology"]
     },
     {
+      "rank": 7,
+      "company_name": "State Bank of India",
+      "industry": "Financial Services",
+      "symbol": "SBIN",
+      "isin": "INE062A01020",
+      "sector_tags": ["Banking", "PSU"],
+      "linked_subreddits": ["SBI", "IndianStreetBets", "Banking"]
+    },
+    {
+      "rank": 8,
+      "company_name": "Hindustan Unilever Ltd.",
+      "industry": "FMCG",
+      "symbol": "HINDUNILVR",
+      "isin": "INE030A01027",
+      "sector_tags": ["Consumer Goods", "Chemicals"],
+      "linked_subreddits": ["IndianStreetBets", "IndiaInvestments"]
+    },
+    {
+      "rank": 9,
+      "company_name": "ITC Ltd.",
+      "industry": "FMCG",
+      "symbol": "ITC",
+      "isin": "INE154A01025",
+      "sector_tags": ["Consumer Goods", "Tobacco", "Hotels"],
+      "linked_subreddits": ["ITC", "IndianStreetBets", "dividends"]
+    },
+    {
+      "rank": 10,
+      "company_name": "Larsen & Toubro Ltd.",
+      "industry": "Construction & Engineering",
+      "symbol": "LT",
+      "isin": "INE018A01030",
+      "sector_tags": ["Mechanical", "Construction", "Defense"],
+      "linked_subreddits": ["IndianStreetBets", "Engineering", "Construction"]
+    },
+    {
+      "rank": 11,
+      "company_name": "HCL Technologies Ltd.",
+      "industry": "Information Technology",
+      "symbol": "HCLTECH",
+      "isin": "INE860A01027",
+      "sector_tags": ["IT", "Software"],
+      "linked_subreddits": ["developersIndia", "IndianStreetBets"]
+    },
+    {
+      "rank": 12,
+      "company_name": "Bajaj Finance Ltd.",
+      "industry": "Financial Services",
+      "symbol": "BAJFINANCE",
+      "isin": "INE296A01024",
+      "sector_tags": ["NBFC", "Finance"],
+      "linked_subreddits": ["Fintech", "IndianStreetBets"]
+    },
+    {
+      "rank": 13,
+      "company_name": "Sun Pharmaceutical Industries Ltd.",
+      "industry": "Healthcare",
+      "symbol": "SUNPHARMA",
+      "isin": "INE044A01036",
+      "sector_tags": ["Pharma", "Chemicals"],
+      "linked_subreddits": ["IndianStreetBets", "Biotech", "Pharma"]
+    },
+    {
+      "rank": 14,
+      "company_name": "Life Insurance Corporation of India",
+      "industry": "Financial Services",
+      "symbol": "LICI",
+      "isin": "INE0J1Y01017",
+      "sector_tags": ["Insurance", "PSU"],
+      "linked_subreddits": ["Insurance", "IndianStreetBets"]
+    },
+    {
+      "rank": 15,
+      "company_name": "Maruti Suzuki India Ltd.",
+      "industry": "Automobile",
+      "symbol": "MARUTI",
+      "isin": "INE585B01010",
+      "sector_tags": ["Mechanical", "Auto"],
+      "linked_subreddits": ["CarsIndia", "IndianStreetBets", "automotive"]
+    },
+    {
+      "rank": 16,
+      "company_name": "Tata Motors Ltd.",
+      "industry": "Automobile",
+      "symbol": "TATAMOTORS",
+      "isin": "INE155A01022",
+      "sector_tags": ["Mechanical", "Auto", "EV"],
+      "linked_subreddits": ["TataMotors", "CarsIndia", "ElectricVehicles"]
+    },
+    {
+      "rank": 17,
+      "company_name": "Kotak Mahindra Bank Ltd.",
+      "industry": "Financial Services",
+      "symbol": "KOTAKBANK",
+      "isin": "INE237A01028",
+      "sector_tags": ["Banking", "Finance"],
+      "linked_subreddits": ["KotakBank", "IndianStreetBets"]
+    },
+    {
+      "rank": 18,
+      "company_name": "Axis Bank Ltd.",
+      "industry": "Financial Services",
+      "symbol": "AXISBANK",
+      "isin": "INE238A01034",
+      "sector_tags": ["Banking", "Finance"],
+      "linked_subreddits": ["IndianStreetBets", "Banking"]
+    },
+    {
+      "rank": 19,
+      "company_name": "NTPC Ltd.",
+      "industry": "Power",
+      "symbol": "NTPC",
+      "isin": "INE733E01010",
+      "sector_tags": ["Energy", "PSU"],
+      "linked_subreddits": ["Energy", "IndianStreetBets"]
+    },
+    {
+      "rank": 20,
+      "company_name": "Adani Enterprises Ltd.",
+      "industry": "Metals & Mining",
+      "symbol": "ADANIENT",
+      "isin": "INE423A01024",
+      "sector_tags": ["Conglomerate", "Mining"],
+      "linked_subreddits": ["AdaniGroup", "IndianStreetBets"]
+    },
+    {
+      "rank": 21,
+      "company_name": "Oil & Natural Gas Corporation Ltd.",
+      "industry": "Oil, Gas & Consumable Fuels",
+      "symbol": "ONGC",
+      "isin": "INE213A01029",
+      "sector_tags": ["Energy", "Chemicals", "PSU"],
+      "linked_subreddits": ["OilandGas", "IndianStreetBets"]
+    },
+    {
+      "rank": 22,
+      "company_name": "Titan Company Ltd.",
+      "industry": "Consumer Durables",
+      "symbol": "TITAN",
+      "isin": "INE280A01028",
+      "sector_tags": ["Retail", "Luxury"],
+      "linked_subreddits": ["IndianStreetBets"]
+    },
+    {
+      "rank": 23,
+      "company_name": "UltraTech Cement Ltd.",
+      "industry": "Construction Materials",
+      "symbol": "ULTRACEMCO",
+      "isin": "INE481G01011",
+      "sector_tags": ["Construction", "Chemicals"],
+      "linked_subreddits": ["Construction", "IndianStreetBets"]
+    },
+    {
+      "rank": 24,
+      "company_name": "Adani Green Energy Ltd.",
+      "industry": "Power",
+      "symbol": "ADANIGREEN",
+      "isin": "INE364U01010",
+      "sector_tags": ["Energy", "Renewables"],
+      "linked_subreddits": ["AdaniGroup", "GreenEnergy", "renewableenergy"]
+    },
+    {
+      "rank": 25,
+      "company_name": "Power Grid Corporation of India Ltd.",
+      "industry": "Power",
+      "symbol": "POWERGRID",
+      "isin": "INE752E01010",
+      "sector_tags": ["Energy", "PSU"],
+      "linked_subreddits": ["Energy", "IndianStreetBets"]
+    },
+    {
+      "rank": 26,
+      "company_name": "Bajaj Finserv Ltd.",
+      "industry": "Financial Services",
+      "symbol": "BAJAJFINSV",
+      "isin": "INE918I01026",
+      "sector_tags": ["Insurance", "Finance"],
+      "linked_subreddits": ["Fintech", "IndianStreetBets"]
+    },
+    {
+      "rank": 27,
+      "company_name": "Asian Paints Ltd.",
+      "industry": "Consumer Durables",
+      "symbol": "ASIANPAINT",
+      "isin": "INE021A01026",
+      "sector_tags": ["Chemicals", "Paints"],
+      "linked_subreddits": ["Chemicals", "IndianStreetBets"]
+    },
+    {
+      "rank": 28,
+      "company_name": "Adani Ports and SEZ Ltd.",
+      "industry": "Services",
+      "symbol": "ADANIPORTS",
+      "isin": "INE742F01042",
+      "sector_tags": ["Logistics", "Infrastructure"],
+      "linked_subreddits": ["AdaniGroup", "SupplyChain"]
+    },
+    {
+      "rank": 29,
+      "company_name": "Coal India Ltd.",
+      "industry": "Metals & Mining",
+      "symbol": "COALINDIA",
+      "isin": "INE522F01014",
+      "sector_tags": ["Mining", "Energy", "PSU"],
+      "linked_subreddits": ["Mining", "IndianStreetBets"]
+    },
+    {
+      "rank": 30,
+      "company_name": "Avenue Supermarts Ltd. (DMart)",
+      "industry": "Consumer Services",
+      "symbol": "DMART",
+      "isin": "INE192R01011",
+      "sector_tags": ["Retail"],
+      "linked_subreddits": ["IndianStreetBets"]
+    },
+    {
+      "rank": 31,
+      "company_name": "Hindustan Aeronautics Ltd.",
+      "industry": "Capital Goods",
+      "symbol": "HAL",
+      "isin": "INE066F01020",
+      "sector_tags": ["Mechanical", "Defense", "Aerospace"],
+      "linked_subreddits": ["IndianStreetBets", "Aerospace", "Defense"]
+    },
+    {
+      "rank": 32,
+      "company_name": "Mahindra & Mahindra Ltd.",
+      "industry": "Automobile",
+      "symbol": "M&M",
+      "isin": "INE101A01026",
+      "sector_tags": ["Mechanical", "Auto", "Farm Equipment"],
+      "linked_subreddits": ["CarsIndia", "IndianStreetBets", "agriculture"]
+    },
+    {
+      "rank": 33,
       "company_name": "Wipro Ltd.",
       "industry": "Information Technology",
       "symbol": "WIPRO",
-      "series": "EQ",
       "isin": "INE075A01022",
-      "linked_subreddits": ["Wipro", "Infosys", "TCS"]
+      "sector_tags": ["IT", "Software"],
+      "linked_subreddits": ["Wipro", "developersIndia", "tech"]
+    },
+    {
+      "rank": 34,
+      "company_name": "Nestle India Ltd.",
+      "industry": "FMCG",
+      "symbol": "NESTLEIND",
+      "isin": "INE239A01024",
+      "sector_tags": ["Consumer Goods", "Food"],
+      "linked_subreddits": ["IndianStreetBets"]
+    },
+    {
+      "rank": 35,
+      "company_name": "Adani Power Ltd.",
+      "industry": "Power",
+      "symbol": "ADANIPOWER",
+      "isin": "INE814H01011",
+      "sector_tags": ["Energy"],
+      "linked_subreddits": ["AdaniGroup", "Energy"]
+    },
+    {
+      "rank": 36,
+      "company_name": "Jio Financial Services Ltd.",
+      "industry": "Financial Services",
+      "symbol": "JIOFIN",
+      "isin": "INE758E01017",
+      "sector_tags": ["Finance", "Fintech"],
+      "linked_subreddits": ["RelianceIndustries", "Fintech"]
+    },
+    {
+      "rank": 37,
+      "company_name": "Bajaj Auto Ltd.",
+      "industry": "Automobile",
+      "symbol": "BAJAJ-AUTO",
+      "isin": "INE917I01010",
+      "sector_tags": ["Mechanical", "Auto", "Two-Wheelers"],
+      "linked_subreddits": ["IndianBikes", "IndianStreetBets", "motorcycles"]
+    },
+    {
+      "rank": 38,
+      "company_name": "JSW Steel Ltd.",
+      "industry": "Metals & Mining",
+      "symbol": "JSWSTEEL",
+      "isin": "INE019A01038",
+      "sector_tags": ["Mechanical", "Steel"],
+      "linked_subreddits": ["IndianStreetBets", "Steel"]
+    },
+    {
+      "rank": 39,
+      "company_name": "Bharat Electronics Ltd.",
+      "industry": "Capital Goods",
+      "symbol": "BEL",
+      "isin": "INE263A01024",
+      "sector_tags": ["Mechanical", "Defense", "Electronics"],
+      "linked_subreddits": ["IndianStreetBets", "Defense"]
+    },
+    {
+      "rank": 40,
+      "company_name": "Tata Steel Ltd.",
+      "industry": "Metals & Mining",
+      "symbol": "TATASTEEL",
+      "isin": "INE081A01020",
+      "sector_tags": ["Mechanical", "Steel"],
+      "linked_subreddits": ["IndianStreetBets", "Steel"]
+    },
+    {
+      "rank": 41,
+      "company_name": "Varun Beverages Ltd.",
+      "industry": "FMCG",
+      "symbol": "VBL",
+      "isin": "INE200M01021",
+      "sector_tags": ["Consumer Goods", "Bottling"],
+      "linked_subreddits": ["IndianStreetBets"]
+    },
+    {
+      "rank": 42,
+      "company_name": "DLF Ltd.",
+      "industry": "Realty",
+      "symbol": "DLF",
+      "isin": "INE271C01023",
+      "sector_tags": ["Real Estate", "Construction"],
+      "linked_subreddits": ["indianrealestate", "IndianStreetBets"]
+    },
+    {
+      "rank": 43,
+      "company_name": "Siemens Ltd.",
+      "industry": "Capital Goods",
+      "symbol": "SIEMENS",
+      "isin": "INE003A01024",
+      "sector_tags": ["Mechanical", "Engineering", "IT"],
+      "linked_subreddits": ["IndianStreetBets", "Engineering"]
+    },
+    {
+      "rank": 44,
+      "company_name": "Zomato Ltd.",
+      "industry": "Consumer Services",
+      "symbol": "ZOMATO",
+      "isin": "INE758T01015",
+      "sector_tags": ["Tech", "Food"],
+      "linked_subreddits": ["Zomato", "ZomatoIPO", "IndianStreetBets"]
+    },
+    {
+      "rank": 45,
+      "company_name": "Indian Oil Corporation Ltd.",
+      "industry": "Oil, Gas & Consumable Fuels",
+      "symbol": "IOC",
+      "isin": "INE242A01010",
+      "sector_tags": ["Energy", "Chemicals", "PSU"],
+      "linked_subreddits": ["OilandGas", "IndianStreetBets"]
+    },
+    {
+      "rank": 46,
+      "company_name": "Trent Ltd.",
+      "industry": "Consumer Services",
+      "symbol": "TRENT",
+      "isin": "INE849A01020",
+      "sector_tags": ["Retail"],
+      "linked_subreddits": ["IndianStreetBets"]
+    },
+    {
+      "rank": 47,
+      "company_name": "Grasim Industries Ltd.",
+      "industry": "Construction Materials",
+      "symbol": "GRASIM",
+      "isin": "INE047A01021",
+      "sector_tags": ["Chemicals", "Textiles", "Cement"],
+      "linked_subreddits": ["IndianStreetBets", "Chemicals"]
+    },
+    {
+      "rank": 48,
+      "company_name": "Pidilite Industries Ltd.",
+      "industry": "Chemicals",
+      "symbol": "PIDILITIND",
+      "isin": "INE318A01026",
+      "sector_tags": ["Chemicals", "Adhesives"],
+      "linked_subreddits": ["IndianStreetBets", "Chemicals"]
+    },
+    {
+      "rank": 49,
+      "company_name": "Hindustan Zinc Ltd.",
+      "industry": "Metals & Mining",
+      "symbol": "HINDZINC",
+      "isin": "INE267A01025",
+      "sector_tags": ["Mining"],
+      "linked_subreddits": ["IndianStreetBets", "Mining"]
+    },
+    {
+      "rank": 50,
+      "company_name": "LTIMindtree Ltd.",
+      "industry": "Information Technology",
+      "symbol": "LTIM",
+      "isin": "INE214T01019",
+      "sector_tags": ["IT", "Software"],
+      "linked_subreddits": ["developersIndia", "IndianStreetBets"]
+    },
+    {
+      "rank": 51,
+      "company_name": "InterGlobe Aviation Ltd. (IndiGo)",
+      "industry": "Services",
+      "symbol": "INDIGO",
+      "isin": "INE646L01027",
+      "sector_tags": ["Aviation", "Transport"],
+      "linked_subreddits": ["IndianStreetBets", "Aviation"]
+    },
+    {
+      "rank": 52,
+      "company_name": "Hindalco Industries Ltd.",
+      "industry": "Metals & Mining",
+      "symbol": "HINDALCO",
+      "isin": "INE038A01020",
+      "sector_tags": ["Metals", "Aluminum"],
+      "linked_subreddits": ["IndianStreetBets"]
+    },
+    {
+      "rank": 53,
+      "company_name": "Tech Mahindra Ltd.",
+      "industry": "Information Technology",
+      "symbol": "TECHM",
+      "isin": "INE669C01036",
+      "sector_tags": ["IT", "Telecom"],
+      "linked_subreddits": ["developersIndia", "IndianStreetBets"]
+    },
+    {
+      "rank": 54,
+      "company_name": "Tata Power Company Ltd.",
+      "industry": "Power",
+      "symbol": "TATAPOWER",
+      "isin": "INE245A01021",
+      "sector_tags": ["Energy", "EV Charging"],
+      "linked_subreddits": ["Energy", "IndianStreetBets"]
+    },
+    {
+      "rank": 55,
+      "company_name": "Britannia Industries Ltd.",
+      "industry": "FMCG",
+      "symbol": "BRITANNIA",
+      "isin": "INE216A01030",
+      "sector_tags": ["Consumer Goods", "Food"],
+      "linked_subreddits": ["IndianStreetBets"]
+    },
+    {
+      "rank": 56,
+      "company_name": "SBI Life Insurance Company Ltd.",
+      "industry": "Financial Services",
+      "symbol": "SBILIFE",
+      "isin": "INE123W01016",
+      "sector_tags": ["Insurance"],
+      "linked_subreddits": ["Insurance", "IndianStreetBets"]
+    },
+    {
+      "rank": 57,
+      "company_name": "Godrej Consumer Products Ltd.",
+      "industry": "FMCG",
+      "symbol": "GODREJCP",
+      "isin": "INE102D01028",
+      "sector_tags": ["Consumer Goods"],
+      "linked_subreddits": ["IndianStreetBets"]
+    },
+    {
+      "rank": 58,
+      "company_name": "Cipla Ltd.",
+      "industry": "Healthcare",
+      "symbol": "CIPLA",
+      "isin": "INE059A01026",
+      "sector_tags": ["Pharma"],
+      "linked_subreddits": ["IndianStreetBets", "Pharma"]
+    },
+    {
+      "rank": 59,
+      "company_name": "IndusInd Bank Ltd.",
+      "industry": "Financial Services",
+      "symbol": "INDUSINDBK",
+      "isin": "INE095A01012",
+      "sector_tags": ["Banking"],
+      "linked_subreddits": ["IndianStreetBets", "Banking"]
+    },
+    {
+      "rank": 60,
+      "company_name": "Eicher Motors Ltd.",
+      "industry": "Automobile",
+      "symbol": "EICHERMOT",
+      "isin": "INE066A01021",
+      "sector_tags": ["Mechanical", "Auto", "Two-Wheelers"],
+      "linked_subreddits": ["IndianBikes", "RoyalEnfield", "IndianStreetBets"]
+    },
+    {
+      "rank": 61,
+      "company_name": "Ambuja Cements Ltd.",
+      "industry": "Construction Materials",
+      "symbol": "AMBUJACEM",
+      "isin": "INE079A01024",
+      "sector_tags": ["Cement", "Construction"],
+      "linked_subreddits": ["IndianStreetBets", "Construction"]
+    },
+    {
+      "rank": 62,
+      "company_name": "Bharat Petroleum Corporation Ltd.",
+      "industry": "Oil, Gas & Consumable Fuels",
+      "symbol": "BPCL",
+      "isin": "INE029A01011",
+      "sector_tags": ["Energy", "Chemicals", "PSU"],
+      "linked_subreddits": ["OilandGas", "IndianStreetBets"]
+    },
+    {
+      "rank": 63,
+      "company_name": "GAIL (India) Ltd.",
+      "industry": "Oil, Gas & Consumable Fuels",
+      "symbol": "GAIL",
+      "isin": "INE129A01019",
+      "sector_tags": ["Energy", "Gas", "PSU"],
+      "linked_subreddits": ["OilandGas", "IndianStreetBets"]
+    },
+    {
+      "rank": 64,
+      "company_name": "Divi's Laboratories Ltd.",
+      "industry": "Healthcare",
+      "symbol": "DIVISLAB",
+      "isin": "INE361B01024",
+      "sector_tags": ["Pharma", "Chemicals"],
+      "linked_subreddits": ["IndianStreetBets", "Pharma"]
+    },
+    {
+      "rank": 65,
+      "company_name": "Bank of Baroda",
+      "industry": "Financial Services",
+      "symbol": "BANKBARODA",
+      "isin": "INE028A01039",
+      "sector_tags": ["Banking", "PSU"],
+      "linked_subreddits": ["IndianStreetBets", "Banking"]
+    },
+    {
+      "rank": 66,
+      "company_name": "Dr. Reddy's Laboratories Ltd.",
+      "industry": "Healthcare",
+      "symbol": "DRREDDY",
+      "isin": "INE089A01023",
+      "sector_tags": ["Pharma"],
+      "linked_subreddits": ["IndianStreetBets", "Pharma"]
+    },
+    {
+      "rank": 67,
+      "company_name": "Punjab National Bank",
+      "industry": "Financial Services",
+      "symbol": "PNB",
+      "isin": "INE160A01022",
+      "sector_tags": ["Banking", "PSU"],
+      "linked_subreddits": ["IndianStreetBets", "Banking"]
+    },
+    {
+      "rank": 68,
+      "company_name": "ABB India Ltd.",
+      "industry": "Capital Goods",
+      "symbol": "ABB",
+      "isin": "INE117A01022",
+      "sector_tags": ["Mechanical", "Engineering", "Robotics"],
+      "linked_subreddits": ["IndianStreetBets", "Engineering", "robotics"]
+    },
+    {
+      "rank": 69,
+      "company_name": "Union Bank of India",
+      "industry": "Financial Services",
+      "symbol": "UNIONBANK",
+      "isin": "INE692A01016",
+      "sector_tags": ["Banking", "PSU"],
+      "linked_subreddits": ["IndianStreetBets", "Banking"]
+    },
+    {
+      "rank": 70,
+      "company_name": "Havells India Ltd.",
+      "industry": "Consumer Durables",
+      "symbol": "HAVELLS",
+      "isin": "INE176B01034",
+      "sector_tags": ["Electronics", "Electricals"],
+      "linked_subreddits": ["IndianStreetBets"]
+    },
+    {
+      "rank": 71,
+      "company_name": "Tata Consumer Products Ltd.",
+      "industry": "FMCG",
+      "symbol": "TATACONSUM",
+      "isin": "INE192A01025",
+      "sector_tags": ["Consumer Goods", "Food"],
+      "linked_subreddits": ["IndianStreetBets"]
+    },
+    {
+      "rank": 72,
+      "company_name": "HDFC Life Insurance Company Ltd.",
+      "industry": "Financial Services",
+      "symbol": "HDFCLIFE",
+      "isin": "INE795G01014",
+      "sector_tags": ["Insurance"],
+      "linked_subreddits": ["IndianStreetBets", "Insurance"]
+    },
+    {
+      "rank": 73,
+      "company_name": "Dabur India Ltd.",
+      "industry": "FMCG",
+      "symbol": "DABUR",
+      "isin": "INE016A01026",
+      "sector_tags": ["Consumer Goods", "Ayurveda"],
+      "linked_subreddits": ["IndianStreetBets"]
+    },
+    {
+      "rank": 74,
+      "company_name": "TVS Motor Company Ltd.",
+      "industry": "Automobile",
+      "symbol": "TVSMOTOR",
+      "isin": "INE494B01023",
+      "sector_tags": ["Mechanical", "Auto", "Two-Wheelers"],
+      "linked_subreddits": ["IndianBikes", "IndianStreetBets"]
+    },
+    {
+      "rank": 75,
+      "company_name": "Shree Cement Ltd.",
+      "industry": "Construction Materials",
+      "symbol": "SHREECEM",
+      "isin": "INE070A01015",
+      "sector_tags": ["Cement"],
+      "linked_subreddits": ["IndianStreetBets", "Construction"]
+    },
+    {
+      "rank": 76,
+      "company_name": "Power Finance Corporation Ltd.",
+      "industry": "Financial Services",
+      "symbol": "PFC",
+      "isin": "INE134E01011",
+      "sector_tags": ["Finance", "Energy", "PSU"],
+      "linked_subreddits": ["IndianStreetBets", "Energy"]
+    },
+    {
+      "rank": 77,
+      "company_name": "Hero MotoCorp Ltd.",
+      "industry": "Automobile",
+      "symbol": "HEROMOTOCO",
+      "isin": "INE158A01026",
+      "sector_tags": ["Mechanical", "Auto", "Two-Wheelers"],
+      "linked_subreddits": ["IndianBikes", "IndianStreetBets"]
+    },
+    {
+      "rank": 78,
+      "company_name": "REC Ltd.",
+      "industry": "Financial Services",
+      "symbol": "REC",
+      "isin": "INE020B01018",
+      "sector_tags": ["Finance", "Energy", "PSU"],
+      "linked_subreddits": ["IndianStreetBets", "Energy"]
+    },
+    {
+      "rank": 79,
+      "company_name": "ICICI Prudential Life Insurance",
+      "industry": "Financial Services",
+      "symbol": "ICICIPRULI",
+      "isin": "INE726G01019",
+      "sector_tags": ["Insurance"],
+      "linked_subreddits": ["IndianStreetBets", "Insurance"]
+    },
+    {
+      "rank": 80,
+      "company_name": "Cholamandalam Investment and Finance",
+      "industry": "Financial Services",
+      "symbol": "CHOLAFIN",
+      "isin": "INE121A01024",
+      "sector_tags": ["Finance", "NBFC"],
+      "linked_subreddits": ["IndianStreetBets"]
+    },
+    {
+      "rank": 81,
+      "company_name": "Samvardhana Motherson International",
+      "industry": "Automobile",
+      "symbol": "MOTHERSON",
+      "isin": "INE775A01035",
+      "sector_tags": ["Mechanical", "Auto Components"],
+      "linked_subreddits": ["IndianStreetBets", "CarsIndia"]
+    },
+    {
+      "rank": 82,
+      "company_name": "Zydus Lifesciences Ltd.",
+      "industry": "Healthcare",
+      "symbol": "ZYDUSLIFE",
+      "isin": "INE010B01027",
+      "sector_tags": ["Pharma"],
+      "linked_subreddits": ["IndianStreetBets", "Pharma"]
+    },
+    {
+      "rank": 83,
+      "company_name": "Canara Bank",
+      "industry": "Financial Services",
+      "symbol": "CANBK",
+      "isin": "INE476A01014",
+      "sector_tags": ["Banking", "PSU"],
+      "linked_subreddits": ["IndianStreetBets", "Banking"]
+    },
+    {
+      "rank": 84,
+      "company_name": "Jindal Steel & Power Ltd.",
+      "industry": "Metals & Mining",
+      "symbol": "JINDALSTEL",
+      "isin": "INE749A01030",
+      "sector_tags": ["Mechanical", "Steel"],
+      "linked_subreddits": ["IndianStreetBets", "Steel"]
+    },
+    {
+      "rank": 85,
+      "company_name": "Indian Railway Finance Corp",
+      "industry": "Financial Services",
+      "symbol": "IRFC",
+      "isin": "INE053F01010",
+      "sector_tags": ["Finance", "Railways", "PSU"],
+      "linked_subreddits": ["IndianStreetBets", "Railways"]
+    },
+    {
+      "rank": 86,
+      "company_name": "Tube Investments of India Ltd.",
+      "industry": "Automobile",
+      "symbol": "TIINDIA",
+      "isin": "INE974X01010",
+      "sector_tags": ["Mechanical", "Engineering"],
+      "linked_subreddits": ["IndianStreetBets"]
+    },
+    {
+      "rank": 87,
+      "company_name": "Torrent Pharmaceuticals Ltd.",
+      "industry": "Healthcare",
+      "symbol": "TORNTPHARM",
+      "isin": "INE685A01028",
+      "sector_tags": ["Pharma"],
+      "linked_subreddits": ["IndianStreetBets", "Pharma"]
+    },
+    {
+      "rank": 88,
+      "company_name": "Mankind Pharma Ltd.",
+      "industry": "Healthcare",
+      "symbol": "MANKIND",
+      "isin": "INE634S01028",
+      "sector_tags": ["Pharma", "FMCG"],
+      "linked_subreddits": ["IndianStreetBets", "Pharma"]
+    },
+    {
+      "rank": 89,
+      "company_name": "Lupin Ltd.",
+      "industry": "Healthcare",
+      "symbol": "LUPIN",
+      "isin": "INE326A01037",
+      "sector_tags": ["Pharma"],
+      "linked_subreddits": ["IndianStreetBets", "Pharma"]
+    },
+    {
+      "rank": 90,
+      "company_name": "Macrotech Developers Ltd. (Lodha)",
+      "industry": "Realty",
+      "symbol": "LODHA",
+      "isin": "INE670K01029",
+      "sector_tags": ["Real Estate"],
+      "linked_subreddits": ["indianrealestate", "IndianStreetBets"]
+    },
+    {
+      "rank": 91,
+      "company_name": "Cummins India Ltd.",
+      "industry": "Capital Goods",
+      "symbol": "CUMMINSIND",
+      "isin": "INE298A01020",
+      "sector_tags": ["Mechanical", "Engines"],
+      "linked_subreddits": ["IndianStreetBets", "Engineering"]
+    },
+    {
+      "rank": 92,
+      "company_name": "Indus Towers Ltd.",
+      "industry": "Telecommunication",
+      "symbol": "INDUSTOWER",
+      "isin": "INE121J01017",
+      "sector_tags": ["Telecom", "Infrastructure"],
+      "linked_subreddits": ["IndianStreetBets", "telecom"]
+    },
+    {
+      "rank": 93,
+      "company_name": "Polycab India Ltd.",
+      "industry": "Capital Goods",
+      "symbol": "POLYCAB",
+      "isin": "INE455K01017",
+      "sector_tags": ["Electricals", "Cables"],
+      "linked_subreddits": ["IndianStreetBets", "ElectricalEngineering"]
+    },
+    {
+      "rank": 94,
+      "company_name": "Colgate-Palmolive (India) Ltd.",
+      "industry": "FMCG",
+      "symbol": "COLPAL",
+      "isin": "INE259A01022",
+      "sector_tags": ["Consumer Goods"],
+      "linked_subreddits": ["IndianStreetBets"]
+    },
+    {
+      "rank": 95,
+      "company_name": "Persistent Systems Ltd.",
+      "industry": "Information Technology",
+      "symbol": "PERSISTENT",
+      "isin": "INE262H01013",
+      "sector_tags": ["IT", "Software"],
+      "linked_subreddits": ["developersIndia", "IndianStreetBets"]
+    },
+    {
+      "rank": 96,
+      "company_name": "Bosch Ltd.",
+      "industry": "Automobile",
+      "symbol": "BOSCHLTD",
+      "isin": "INE323A01026",
+      "sector_tags": ["Mechanical", "Auto Components"],
+      "linked_subreddits": ["IndianStreetBets", "Engineering"]
+    },
+    {
+      "rank": 97,
+      "company_name": "SRF Ltd.",
+      "industry": "Chemicals",
+      "symbol": "SRF",
+      "isin": "INE160A01027",
+      "sector_tags": ["Chemicals", "Textiles"],
+      "linked_subreddits": ["IndianStreetBets", "Chemicals"]
+    },
+    {
+      "rank": 98,
+      "company_name": "AU Small Finance Bank Ltd.",
+      "industry": "Financial Services",
+      "symbol": "AUBANK",
+      "isin": "INE949L01017",
+      "sector_tags": ["Banking"],
+      "linked_subreddits": ["IndianStreetBets", "Banking"]
+    },
+    {
+      "rank": 99,
+      "company_name": "Max Healthcare Institute Ltd.",
+      "industry": "Healthcare",
+      "symbol": "MAXHEALTH",
+      "isin": "INE027H01010",
+      "sector_tags": ["Hospitals"],
+      "linked_subreddits": ["IndianStreetBets", "Medicine"]
+    },
+    {
+      "rank": 100,
+      "company_name": "Indian Hotels Company Ltd.",
+      "industry": "Services",
+      "symbol": "INDHOTEL",
+      "isin": "INE053A01029",
+      "sector_tags": ["Hotels", "Hospitality"],
+      "linked_subreddits": ["IndianStreetBets", "Hospitality"]
+    },
+    {
+      "rank": 101,
+      "company_name": "Vodafone Idea Ltd.",
+      "industry": "Telecommunication",
+      "symbol": "IDEA",
+      "isin": "INE669E01016",
+      "sector_tags": ["Telecom", "Phones"],
+      "linked_subreddits": ["IndianStreetBets", "telecom"]
+    },
+    {
+      "rank": 102,
+      "company_name": "Tata Communications Ltd.",
+      "industry": "Telecommunication",
+      "symbol": "TATACOMM",
+      "isin": "INE151A01013",
+      "sector_tags": ["Telecom", "Digital"],
+      "linked_subreddits": ["IndianStreetBets", "telecom", "networking"]
+    },
+    {
+      "rank": 103,
+      "company_name": "Tejas Networks Ltd.",
+      "industry": "Telecommunication",
+      "symbol": "TEJASNET",
+      "isin": "INE010J01012",
+      "sector_tags": ["Telecom", "Hardware"],
+      "linked_subreddits": ["IndianStreetBets", "networking"]
+    },
+    {
+      "rank": 104,
+      "company_name": "Mphasis Ltd.",
+      "industry": "Information Technology",
+      "symbol": "MPHASIS",
+      "isin": "INE356A01018",
+      "sector_tags": ["IT", "Software"],
+      "linked_subreddits": ["developersIndia", "IndianStreetBets"]
+    },
+    {
+      "rank": 105,
+      "company_name": "Tata Chemicals Ltd.",
+      "industry": "Chemicals",
+      "symbol": "TATACHEM",
+      "isin": "INE092A01019",
+      "sector_tags": ["Chemicals"],
+      "linked_subreddits": ["IndianStreetBets", "Chemicals"]
+    },
+    {
+      "rank": 106,
+      "company_name": "Deepak Nitrite Ltd.",
+      "industry": "Chemicals",
+      "symbol": "DEEPAKNTR",
+      "isin": "INE288B01029",
+      "sector_tags": ["Chemicals"],
+      "linked_subreddits": ["IndianStreetBets", "Chemicals"]
+    },
+    {
+      "rank": 107,
+      "company_name": "UPL Ltd.",
+      "industry": "Chemicals",
+      "symbol": "UPL",
+      "isin": "INE628A01036",
+      "sector_tags": ["Chemicals", "Agrochemicals"],
+      "linked_subreddits": ["IndianStreetBets", "Chemicals", "Agriculture"]
+    },
+    {
+      "rank": 108,
+      "company_name": "Gujarat Fluorochemicals Ltd.",
+      "industry": "Chemicals",
+      "symbol": "FLUOROCHEM",
+      "isin": "INE09N301011",
+      "sector_tags": ["Chemicals"],
+      "linked_subreddits": ["IndianStreetBets", "Chemicals"]
+    },
+    {
+      "rank": 109,
+      "company_name": "Thermax Ltd.",
+      "industry": "Capital Goods",
+      "symbol": "THERMAX",
+      "isin": "INE152A01029",
+      "sector_tags": ["Mechanical", "Engineering"],
+      "linked_subreddits": ["IndianStreetBets", "Engineering"]
+    },
+    {
+      "rank": 110,
+      "company_name": "Bharat Heavy Electricals Ltd.",
+      "industry": "Capital Goods",
+      "symbol": "BHEL",
+      "isin": "INE257A01026",
+      "sector_tags": ["Mechanical", "Engineering", "PSU"],
+      "linked_subreddits": ["IndianStreetBets", "Engineering"]
     }
   ],
   "subreddits": [
-    "stocks",
-    "investing",
-    "StockMarket",
-    "Finance",
-    "business",
-    "economics",
-    "finance_news",
-    "economicnews",
-    "securityanalysis",
-    "ValueInvesting",
-    "Daytrading",
-    "options",
-    "trading",
-    "technicalanalysis",
-    "optionstrading",
-    "AlgoTrading",
-    "forex",
-    "wallstreetbets",
-    "superstonk",
-    "investing_discussion",
-    "StockMarketIndia",
     "IndianStockMarket",
     "IndiaInvestments",
     "IndianStreetBets",
+    "DalalStreetTalks",
+    "stockmarketindia",
     "NSEIndia",
     "BSEIndia",
     "IndianEconomy",
-    "EVs",
-    "ElectricVehicles",
-    "renewableenergy",
-    "oil",
-    "energy",
-    "fintech",
-    "cryptocurrency",
+    "FintechIndia",
+    "IndiaTax",
+    "PersonalFinanceIndia",
+    "CreditCardsIndia",
+    "IPOIndia",
+    "MutualFundsIndia",
+    "developersIndia",
+    "IndianProgrammers",
+    "IndiaTech",
+    "IndianStartups",
+    "CarsIndia",
+    "IndianBikes",
+    "indianmedschool",
+    "indianrealestate",
+    "ConstructionIndia",
+    "IndianDefense",
+    "IndianRailways",
+    "IndiaInfrastructure",
     "RelianceIndustries",
     "TataMotors",
-    "HDFCBank",
+    "TCS",
     "Infosys",
     "Wipro",
-    "IRCTC",
-    "AdaniGroup",
-    "Adani",
-    "AdaniStock",
-    "Paytm",
-    "ZomatoIPO",
-    "Nykaa",
-    "KotakBank",
-    "HDFC",
+    "HDFCBank",
     "ICICIBank",
     "SBI",
-    "TeslaMotors",
-    "Apple",
-    "Microsoft",
-    "AmazonStock",
-    "Meta",
-    "NVDA",
-    "AMD_Stock",
-    "Google",
-    "NIO_Stock",
-    "Disney"
+    "Zomato",
+    "Paytm",
+    "AdaniGroup",
+    "Adani",
+    "OlaElectric",
+    "RoyalEnfield",
+    "investing",
+    "stocks",
+    "ValueInvesting",
+    "securityanalysis",
+    "dividends",
+    "wallstreetbets",
+    "options",
+    "thetagang",
+    "algotrading",
+    "forex",
+    "globalmarkets",
+    "emergingmarkets",
+    "economics",
+    "finance",
+    "Banking",
+    "Fintech",
+    "Insurance",
+    "OilandGas",
+    "Energy",
+    "renewableenergy",
+    "GreenEnergy",
+    "solar",
+    "ElectricVehicles",
+    "automotive",
+    "cars",
+    "motorcycles",
+    "technology",
+    "tech",
+    "programming",
+    "softwareengineering",
+    "csmajors",
+    "consulting",
+    "accounting",
+    "biotech",
+    "Pharma",
+    "medicine",
+    "Chemicals",
+    "chemicalengineering",
+    "chemistry",
+    "Engineering",
+    "civilengineering",
+    "mechanicalengineering",
+    "Construction",
+    "Aerospace",
+    "Defense",
+    "SupplyChain",
+    "Logistics",
+    "telecom",
+    "networking",
+    "5g",
+    "Mining",
+    "Metals",
+    "Steel",
+    "commodities",
+    "Agriculture",
+    "Farming",
+    "RealEstate",
+    "startups",
+    "entrepreneur",
+    "marketing",
+    "sales",
+    "legaladviceindia",
+    "CharteredAccountants",
+    "India",
+    "IndiaSpeaks",
+    "UnitedStatesOfIndia"
   ]
 }

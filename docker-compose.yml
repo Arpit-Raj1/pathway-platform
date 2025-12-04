@@ -250,8 +250,6 @@ services:
     KAFKA_BROKER: kafka:9092
     NVIDIA_VISIBLE_DEVICES: all
     NVIDIA_DRIVER_CAPABILITIES: compute,utility
-<<<<<<< Updated upstream
-=======
   #  deploy:
   #    resources:
   #      reservations:
@@ -259,7 +257,6 @@ services:
   #          - driver: nvidia
   #            count: 1          
   #            capabilities: [gpu]
->>>>>>> Stashed changes
 
   #  deploy:
   #    resources:
@@ -386,7 +383,7 @@ services:
       ENRICHED_GDELT_TOPIC: enriched_gdelt_events
       VECTOR_STORE_HOST: 0.0.0.0
       VECTOR_STORE_PORT: 8765
-      EMBEDDING_MODEL: all-MiniLM-L6-v2
+      EMBEDDING_MODEL: sentence-transformers/all-MiniLM-L6-v2
       # IMPORTANT: Use separate directory for vector store persistence
       # Do NOT use /data/cache as that contains scrape cache files
       VECTOR_STORE_CACHE_DIR: /data/vector_cache
@@ -406,7 +403,6 @@ services:
       start_period: 60s
   
   playwright-service:
-<<<<<<< Updated upstream
     build: firecrawl-webscraper/apps/playwright-service-ts
     environment:
       PORT: 3001
@@ -416,17 +412,6 @@ services:
       BLOCK_MEDIA: ${BLOCK_MEDIA}
     networks:
       - backend
-=======
-     build: firecrawl-webscraper/apps/playwright-service-ts
-     environment:
-       PORT: 3000
-       PROXY_SERVER: ${PROXY_SERVER}
-       PROXY_USERNAME: ${PROXY_USERNAME}
-       PROXY_PASSWORD: ${PROXY_PASSWORD}
-       BLOCK_MEDIA: ${BLOCK_MEDIA}
-     networks:
-       - backend
->>>>>>> Stashed changes
   
   firecrawl-api:
     <<: *common-service
@@ -480,6 +465,7 @@ services:
   bronze-layer:
         build:
           context: ./social-media-web-scrapping
+          dockerfile: Dockerfile.base
         container_name: bronze-layer-processor
         networks:
             - kafka-network
@@ -501,6 +487,7 @@ services:
   silver-layer:
         build:
           context: ./social-media-web-scrapping
+          dockerfile: Dockerfile.base
         container_name: silver-layer-processor
         networks:
             - kafka-network
@@ -522,6 +509,7 @@ services:
   gold-layer:
         build:
           context: ./social-media-web-scrapping
+          dockerfile: Dockerfile.gold
         container_name: gold-layer-aggregator
         networks:
             - kafka-network
@@ -546,6 +534,7 @@ services:
   pathway-vector-pipeline:
         build:
           context: ./social-media-web-scrapping
+          dockerfile: Dockerfile.vector
         container_name: pathway-vector-ingestion-pipeline
         networks:
             - kafka-network

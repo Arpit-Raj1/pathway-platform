@@ -53,6 +53,7 @@ SCRAPE_WORKERS = int(
 BATCH_FLUSH_INTERVAL_MS = int(os.environ.get("BATCH_FLUSH_INTERVAL_MS", "5000"))  # 5 seconds default
 SCRAPE_BATCH_SIZE = int(os.environ.get("SCRAPE_BATCH_SIZE", "10"))  # Flush after N scrapes complete
 
+
 Path(CACHE_DIR).mkdir(parents=True, exist_ok=True)
 
 rdkafka_settings = {

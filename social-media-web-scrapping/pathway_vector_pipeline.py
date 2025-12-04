@@ -3,13 +3,19 @@ Pathway Vector Store Pipeline: Real-time ingestion from Gold Layer Kafka topic
 Consumes sector analytics from GOLD_SECTOR_TOPIC and serves via Pathway VectorStoreServer
 
 Replaces the Qdrant-based qdrant_pipeline.py with Pathway's native vector store.
+
+Features:
+- Title-based deduplication to prevent duplicate posts
+- URL-based deduplication as fallback
+- Normalized title comparison for fuzzy matching
 """
 
 import os
 import json
 import hashlib
+import re
 from datetime import datetime
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Set
 
 import pathway as pw
 from pathway.xpacks.llm.vector_store import VectorStoreServer
@@ -35,6 +41,160 @@ EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "all-MiniLM-L6-v2")
 CACHE_DIR = os.getenv("CACHE_DIR", "./Cache")
 
 VECTOR_DIM = 384  # all-MiniLM-L6-v2 embedding dimension
+
+
+# ============================================
+# GLOBAL DEDUPLICATION STATE
+# ============================================
+# Track indexed titles and URLs to prevent duplicates across batches
+# Using normalized titles for fuzzy matching
+
+DEDUP_STATE_FILE = os.getenv("DEDUP_STATE_FILE", "./dedup_state.json")
+
+_indexed_titles: Set[str] = set()
+_indexed_urls: Set[str] = set()
+
+
+def load_dedup_state() -> None:
+    """Load deduplication state from file if it exists."""
+    global _indexed_titles, _indexed_urls
+    
+    if os.path.exists(DEDUP_STATE_FILE):
+        try:
+            with open(DEDUP_STATE_FILE, 'r') as f:
+                state = json.load(f)
+                _indexed_titles = set(state.get("titles", []))
+                _indexed_urls = set(state.get("urls", []))
+                print(f"[Dedup] Loaded state: {len(_indexed_titles)} titles, {len(_indexed_urls)} URLs")
+        except Exception as e:
+            print(f"[Dedup] Error loading state file: {e}")
+            _indexed_titles = set()
+            _indexed_urls = set()
+
+
+def save_dedup_state() -> None:
+    """Save deduplication state to file."""
+    try:
+        state = {
+            "titles": list(_indexed_titles),
+            "urls": list(_indexed_urls),
+            "saved_at": datetime.utcnow().isoformat()
+        }
+        with open(DEDUP_STATE_FILE, 'w') as f:
+            json.dump(state, f)
+    except Exception as e:
+        print(f"[Dedup] Error saving state file: {e}")
+
+
+# Load existing state on module import
+load_dedup_state()
+
+
+def normalize_title(title: str) -> str:
+    """
+    Normalize title for comparison:
+    - Lowercase
+    - Remove special characters
+    - Remove extra whitespace
+    - Remove common prefixes/suffixes
+    """
+    if not title:
+        return ""
+    
+    # Lowercase
+    normalized = title.lower()
+    
+    # Remove special characters, keep alphanumeric and spaces
+    normalized = re.sub(r'[^a-z0-9\s]', '', normalized)
+    
+    # Remove extra whitespace
+    normalized = ' '.join(normalized.split())
+    
+    # Remove common Reddit prefixes
+    prefixes_to_remove = ['rate my ', 'weekly ', 'daily ', 'monthly ', 'quarterly ']
+    for prefix in prefixes_to_remove:
+        if normalized.startswith(prefix):
+            normalized = normalized[len(prefix):]
+    
+    return normalized.strip()
+
+
+def is_duplicate_title(title: str, existing_titles: Set[str], threshold: float = 0.85) -> bool:
+    """
+    Check if a title is a duplicate using normalized comparison.
+    Uses simple character overlap ratio for fast comparison.
+    """
+    if not title:
+        return False
+    
+    normalized = normalize_title(title)
+    
+    # Exact match after normalization
+    if normalized in existing_titles:
+        return True
+    
+    # Check for high similarity with existing titles
+    # Using simple set-based similarity for speed
+    title_words = set(normalized.split())
+    if not title_words:
+        return False
+    
+    for existing in existing_titles:
+        existing_words = set(existing.split())
+        if not existing_words:
+            continue
+        
+        # Jaccard similarity
+        intersection = len(title_words & existing_words)
+        union = len(title_words | existing_words)
+        
+        if union > 0 and (intersection / union) >= threshold:
+            return True
+    
+    return False
+
+
+def register_title(title: str) -> None:
+    """Register a title as indexed."""
+    normalized = normalize_title(title)
+    if normalized:
+        _indexed_titles.add(normalized)
+        # Save state every 50 new titles
+        if len(_indexed_titles) % 50 == 0:
+            save_dedup_state()
+
+
+def register_url(url: str) -> None:
+    """Register a URL as indexed."""
+    if url:
+        _indexed_urls.add(url)
+        # Save state every 50 new URLs
+        if len(_indexed_urls) % 50 == 0:
+            save_dedup_state()
+
+
+def is_duplicate_url(url: str) -> bool:
+    """Check if URL was already indexed."""
+    return url in _indexed_urls
+
+
+def get_dedup_stats() -> Dict[str, int]:
+    """Get current deduplication statistics."""
+    return {
+        "indexed_titles": len(_indexed_titles),
+        "indexed_urls": len(_indexed_urls),
+    }
+
+
+def clear_dedup_state() -> None:
+    """Clear the deduplication state (useful for testing or reset)."""
+    global _indexed_titles, _indexed_urls
+    _indexed_titles = set()
+    _indexed_urls = set()
+    # Remove state file
+    if os.path.exists(DEDUP_STATE_FILE):
+        os.remove(DEDUP_STATE_FILE)
+    print("[Dedup] Cleared deduplication state")
 
 
 # ============================================
@@ -164,16 +324,52 @@ def process_sector_report_to_documents(
         documents.append(company_doc)
 
     # -----------------------------------------
-    # 3. POST DOCUMENTS
+    # 3. POST DOCUMENTS (with title-based deduplication)
     # -----------------------------------------
-    seen_urls = set()
+    seen_urls_batch = set()  # Dedup within current batch
+    seen_titles_batch = set()  # Dedup titles within current batch
+    skipped_duplicates = 0
+    
     for post in top_posts:
         url = post.get("url", "")
-        if not url or url in seen_urls:
-            continue
-        seen_urls.add(url)
-
         title = post.get("title", "")
+        
+        # Skip if no URL
+        if not url:
+            continue
+        
+        # Skip if URL already seen in this batch
+        if url in seen_urls_batch:
+            skipped_duplicates += 1
+            continue
+        
+        # Skip if URL was already indexed globally
+        if is_duplicate_url(url):
+            skipped_duplicates += 1
+            continue
+        
+        # Skip if title is a duplicate (using normalized comparison)
+        normalized_title = normalize_title(title)
+        if normalized_title:
+            # Check within current batch
+            if normalized_title in seen_titles_batch:
+                skipped_duplicates += 1
+                continue
+            
+            # Check against globally indexed titles
+            if is_duplicate_title(title, _indexed_titles, threshold=0.85):
+                skipped_duplicates += 1
+                continue
+        
+        # Not a duplicate - add to tracking sets
+        seen_urls_batch.add(url)
+        if normalized_title:
+            seen_titles_batch.add(normalized_title)
+        
+        # Register globally for future deduplication
+        register_url(url)
+        register_title(title)
+
         engagement = post.get("engagement", {})
         primary_companies = post.get("primary_companies", [])
         related_companies = post.get("related_companies", [])
@@ -207,6 +403,14 @@ def process_sector_report_to_documents(
             }
         }
         documents.append(post_doc)
+
+    # Log deduplication stats
+    if skipped_duplicates > 0:
+        print(f"[Dedup] Sector '{sector_name}': Skipped {skipped_duplicates} duplicate posts, indexed {len(seen_urls_batch)} unique posts")
+    
+    # Log global dedup state periodically
+    if len(_indexed_titles) % 100 == 0 and len(_indexed_titles) > 0:
+        print(f"[Dedup] Global state: {len(_indexed_titles)} titles, {len(_indexed_urls)} URLs tracked")
 
     result = {"documents": documents}
     return json.dumps(result).encode('utf-8')

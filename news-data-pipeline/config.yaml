@@ -24,8 +24,20 @@ pipeline:
 pathway:
   host: "0.0.0.0"
   port: 8765
-  embedding_model: "all-MiniLM-L6-v2"
+  embedding_model: "sentence-transformers/all-MiniLM-L6-v2"
   # Vector store persistence cache (separate from scrape cache!)
   vector_store_cache_dir: "./vector_cache"
-  # Embedding dimension for all-MiniLM-L6-v2
-  vector_size: 384
+  # Embedding dimension for sentence-transformers/all-MiniLM-L6-v2
+  vector_size: 768
+
+# Content extraction settings (transformer-based key content extraction)
+content_extraction:
+  # QA model for extracting relevant content from noisy web pages
+  # Options: deepset/roberta-base-squad2, distilbert-base-cased-distilled-squad
+  model: "deepset/roberta-base-squad2"
+  # Maximum output length for extracted content
+  max_length: 1500
+  # Batch size for processing
+  batch_size: 32
+  # Use semantic similarity extraction (faster) vs QA extraction (more accurate)
+  use_semantic_extraction: false
