@@ -8,6 +8,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.graph import StateGraph, END
 from langsmith import Client
 from langsmith.run_helpers import traceable
+from prometheus_client import start_http_server
 from typing import TypedDict 
 import networkx as nx
 import matplotlib.pyplot as plt
@@ -210,8 +211,7 @@ def accumulator(state:AgentState,model,curr_tokens,depth,tool_map):
     print("TOOL RESULTS",tool_results)
     
     response = model.invoke([prompt,response1,*tool_results])
-    
-    
+      
     print("CURRENT RESPONSE ",response.content)
     return {
     'research': state.get('research', ''),
@@ -418,5 +418,6 @@ async def main():
 
 
 if __name__ == "__main__":
+    start_http_server(8000)
     asyncio.run(main())
 
