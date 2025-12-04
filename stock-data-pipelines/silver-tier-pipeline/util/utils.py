@@ -1,5 +1,28 @@
 import pathway as pw
 
+def diff(stream, col_name, hop_ms, n):
+    buf = stream.buffer(pw.this.timestamp_ms, n * hop_ms)
+
+    l_col = getattr(buf, col_name)
+    r_col = getattr(stream, col_name)
+
+    return buf.interval_join(
+        stream,
+        pw.left.timestamp_ms,
+        pw.right.timestamp_ms,
+        pw.temporal.interval(
+            n * hop_ms - hop_ms / 2,
+            n * hop_ms + hop_ms / 2
+        ), # some leeway for inexact hop timings
+        pw.left.ticker == pw.right.ticker,
+        behavior=pw.temporal.common_behavior(cutoff=0),
+    ).select(
+        pw.right.ticker,
+        pw.right.timestamp_ms,
+
+        diff_=(r_col - l_col),
+    )
+    
 def pct_change(stream, col_name, hop_ms):
     buf = stream.buffer(pw.this.timestamp_ms, hop_ms)
 
@@ -10,7 +33,7 @@ def pct_change(stream, col_name, hop_ms):
         stream,
         pw.left.timestamp_ms,
         pw.right.timestamp_ms,
-        pw.temporal.interval(hop_ms / 2, hop_ms + hop_ms / 2), # some leeway for inexact hop timings
+        pw.temporal.interval(hop_ms / 2, hop_ms + hop_ms / 2),
         pw.left.ticker == pw.right.ticker,
         behavior=pw.temporal.common_behavior(cutoff=0),
     ).select(
@@ -21,26 +44,9 @@ def pct_change(stream, col_name, hop_ms):
     )
 
 def rsi(stream, col_name, hop_ms, duration_ms):
-    buf = stream.buffer(pw.this.timestamp_ms, hop_ms)
+    diff_ = diff(stream, col_name, hop_ms, 1)
 
-    l_col = getattr(buf, col_name)
-    r_col = getattr(stream, col_name)
-
-    diff = buf.interval_join(
-        stream,
-        pw.left.timestamp_ms,
-        pw.right.timestamp_ms,
-        pw.temporal.interval(hop_ms / 2, hop_ms + hop_ms / 2),
-        pw.left.ticker == pw.right.ticker,
-        behavior=pw.temporal.common_behavior(cutoff=0),
-    ).select(
-        pw.right.ticker,
-        pw.right.timestamp_ms,
-
-        diff_=(r_col - l_col),
-    )
-
-    return diff.windowby(
+    return diff_.windowby(
         pw.this.timestamp_ms,
         window=pw.temporal.sliding(
             hop=hop_ms,
@@ -107,3 +113,35 @@ def ema(stream, col_name, hop_ms, n):
 
     return bufs[0]
 
+def tr(stream, hop_ms):
+    buf = stream.buffer(pw.this.timestamp_ms, hop_ms)
+
+    stream = buf.interval_join(
+        stream,
+        pw.left.timestamp_ms,
+        pw.right.timestamp_ms,
+        pw.temporal.interval(hop_ms / 2, hop_ms + hop_ms / 2),
+        pw.left.ticker == pw.right.ticker,
+        behavior=pw.temporal.common_behavior(cutoff=0),
+    ).select(
+        *stream,
+        prev_close=pw.left.close,
+    )
+
+    def typedMax(*args) -> float:
+        return max(args)
+
+    def typedAbs(x) -> float:
+        return abs(x)
+
+    return stream.select(
+        pw.this.ticker,
+        pw.this.timestamp_ms,
+
+        tr=pw.apply(
+            typedMax,
+            pw.this.high - pw.this.low,
+            pw.apply(typedAbs, pw.this.high - pw.this.prev_close),
+            pw.apply(typedAbs, pw.this.low - pw.this.prev_close),
+        ),
+    )
