@@ -41,3 +41,31 @@ content_extraction:
   batch_size: 32
   # Use semantic similarity extraction (faster) vs QA extraction (more accurate)
   use_semantic_extraction: false
+
+# Environment setting: 'dev' for local file storage, 'prod' for GCS
+# In dev mode, snapshots are stored locally on filesystem
+# In prod mode, snapshots are stored in Google Cloud Storage
+environment: "dev"
+
+# Local persistence settings (used when environment=dev)
+local_persistence:
+  # Directory for storing periodic JSON snapshots
+  snapshot_dir: "./snapshots"
+  # Directory for storing individual document JSON files
+  vector_dir: "./vectors"
+
+# GCS persistence settings for long-term vector storage (used when environment=prod)
+# Enables 3-month retention of GDELT news data in Google Cloud Storage
+gcs:
+  # Enable/disable GCS persistence (set via GCS_ENABLED env var)
+  enabled: false
+  # GCS bucket name for storing vectors and snapshots
+  bucket_name: ""
+  # Prefix for individual document storage (organized by date: YYYY/MM/DD/)
+  vector_prefix: "pathway-vectors/"
+  # Prefix for periodic JSON snapshots
+  snapshot_prefix: "snapshots/"
+  # Snapshot interval in milliseconds (default: 1 hour)
+  snapshot_interval_ms: 3600000
+  # Data retention period in days (default: 90 days = 3 months)
+  retention_days: 90

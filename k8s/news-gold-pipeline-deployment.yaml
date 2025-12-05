@@ -39,6 +39,70 @@ spec:
               value: 0.0.0.0
             - name: VECTOR_STORE_PORT
               value: "8765"
+            # Environment configuration (from ConfigMap)
+            - name: ENVIRONMENT
+              valueFrom:
+                configMapKeyRef:
+                  name: vector-store-gcs-config
+                  key: ENVIRONMENT
+                  optional: true
+            # Local persistence settings (used when ENVIRONMENT=dev)
+            - name: LOCAL_SNAPSHOT_DIR
+              valueFrom:
+                configMapKeyRef:
+                  name: vector-store-gcs-config
+                  key: LOCAL_SNAPSHOT_DIR
+                  optional: true
+            - name: LOCAL_VECTOR_DIR
+              valueFrom:
+                configMapKeyRef:
+                  name: vector-store-gcs-config
+                  key: LOCAL_VECTOR_DIR
+                  optional: true
+            # GCS persistence configuration (from ConfigMap, used when ENVIRONMENT=prod)
+            - name: GCS_ENABLED
+              valueFrom:
+                configMapKeyRef:
+                  name: vector-store-gcs-config
+                  key: GCS_ENABLED
+                  optional: true
+            - name: GCS_BUCKET_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: vector-store-gcs-config
+                  key: GCS_BUCKET_NAME
+                  optional: true
+            - name: GCS_VECTOR_PREFIX
+              valueFrom:
+                configMapKeyRef:
+                  name: vector-store-gcs-config
+                  key: GCS_VECTOR_PREFIX
+                  optional: true
+            - name: GCS_SNAPSHOT_PREFIX
+              valueFrom:
+                configMapKeyRef:
+                  name: vector-store-gcs-config
+                  key: GCS_SNAPSHOT_PREFIX
+                  optional: true
+            - name: GCS_SNAPSHOT_INTERVAL_MS
+              valueFrom:
+                configMapKeyRef:
+                  name: vector-store-gcs-config
+                  key: GCS_SNAPSHOT_INTERVAL_MS
+                  optional: true
+            - name: GCS_RETENTION_DAYS
+              valueFrom:
+                configMapKeyRef:
+                  name: vector-store-gcs-config
+                  key: GCS_RETENTION_DAYS
+                  optional: true
+            # GCS credentials (from Secret, base64-encoded service account JSON)
+            - name: GCS_CREDENTIALS
+              valueFrom:
+                secretKeyRef:
+                  name: vector-store-gcs-credentials
+                  key: gcs-credentials.json
+                  optional: true
           image: news-gold-pipeline
           livenessProbe:
             exec:
@@ -55,8 +119,29 @@ spec:
           volumeMounts:
             - mountPath: /data
               name: news-gold-pipeline-cm0
+            - mountPath: /data/vector_cache
+              name: vector-cache-storage
       restartPolicy: Always
       volumes:
         - configMap:
             name: news-gold-pipeline-cm0
           name: news-gold-pipeline-cm0
+        - name: vector-cache-storage
+          persistentVolumeClaim:
+            claimName: vector-store-pvc
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vector-store-pvc
+  labels:
+    app: news-gold-pipeline
+    component: vector-store
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi  # Sufficient for 3 months of GDELT data (~15-20 GB estimated)
+  # Uncomment and set storageClassName for your cluster
+  # storageClassName: standard-rwo
