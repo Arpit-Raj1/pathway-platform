@@ -13,12 +13,11 @@ if not api_key:
 model = ChatOpenAI(model="gpt-4.1",temperature=0.2,api_key=api_key)
 
 async def generate_response(query:str,chat_history:str,user_preferences:str,deep_research:bool):
-    print("INSIDE")
     if(deep_research):
-        agent = SEGraph(model,1,2)
+        agent = SEGraph(model,1,2,max_tokens=1024)
         await agent.ainit()
     else:
-        agent = SEGraph(model,0,1)
+        agent = SEGraph(model,0,1,max_tokens=1024)
         await agent.ainit()
     prompt =    f'''
                 You are an intelligent financial assistant for a personal finance platform.
