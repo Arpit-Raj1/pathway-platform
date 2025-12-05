@@ -29,7 +29,7 @@ import argparse
 import logging
 import json
 import base64
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import List, Dict, Optional, Tuple
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import requests
@@ -56,8 +56,8 @@ logger = logging.getLogger(__name__)
 # ============================================
 
 # GCS Settings
-GCS_BUCKET_NAME = os.environ.get('GCS_BUCKET_NAME', '')
-GCS_CREDENTIALS = os.environ.get('GCS_CREDENTIALS', '')  # Base64-encoded service account JSON
+GCS_BUCKET_NAME = os.environ.get('GCS_BUCKET_NAME', 'submission_some')
+GCS_CREDENTIALS = os.environ.get('GCS_CREDENTIALS', '')  # Base64-encoded service account JSON (leave empty to use ADC)
 GCS_BACKFILL_PREFIX = os.environ.get('GCS_BACKFILL_PREFIX', 'backfill/')
 
 # GDELT Settings
@@ -67,8 +67,8 @@ GDELT_MASTER_FILE_URL = f"{GDELT_BASE_URL}/masterfilelist.txt"
 # Processing Settings
 MAX_WORKERS = int(os.environ.get('BACKFILL_MAX_WORKERS', '5'))
 BATCH_SIZE = int(os.environ.get('BACKFILL_BATCH_SIZE', '100'))
-FIRECRAWL_URL = os.environ.get('FIRECRAWL_URL', '')
-SKIP_SCRAPING = os.environ.get('SKIP_SCRAPING', 'true').lower() == 'true'
+FIRECRAWL_URL = os.environ.get('FIRECRAWL_URL', 'http://34.131.147.79:3002')
+SKIP_SCRAPING = False
 
 # Target countries (same as main fetcher)
 TARGET_COUNTRIES = {"IN", "CH", "RS", "US", "AS"}
@@ -428,8 +428,10 @@ def process_silver(bronze_event: Dict, skip_scraping: bool = True, firecrawl_url
 def process_gold(silver_event: Dict) -> Dict:
     """
     Gold tier processing: prepare document for vector storage.
-    Note: Company tagging and embeddings are skipped in backfill for speed.
-    These can be reprocessed later if needed.
+    
+    Note: Company tagging and embeddings are SKIPPED in backfill for speed.
+    The 'needs_reprocessing' flag indicates this document should be run through
+    reprocess_backfill.py to add company tags before loading into the vector store.
     """
     # Create text for potential embedding
     title = silver_event.get("article_title", "")
@@ -461,8 +463,16 @@ def process_gold(silver_event: Dict) -> Dict:
             "latitude": silver_event.get("latitude", 0.0),
             "longitude": silver_event.get("longitude", 0.0),
             "timestamp_added": silver_event.get("timestamp_added", ""),
-            "backfill": True,  # Mark as backfilled data
-            "backfill_timestamp": datetime.utcnow().isoformat(),
+            # Backfill markers
+            "backfill": True,
+            "backfill_timestamp": datetime.now(timezone.utc).isoformat(),
+            "needs_reprocessing": True,  # Flag: needs company tagging via reprocess_backfill.py
+            # Empty company tags (will be populated by reprocess_backfill.py)
+            "has_company_mention": False,
+            "company_tickers": [],
+            "company_names": [],
+            "sectors": [],
+            "markets": [],
         }
     }
 
@@ -499,102 +509,149 @@ class BackfillOrchestrator:
             "errors": 0,
         }
     
-    def process_file(self, url: str) -> List[Dict]:
-        """Process a single GDELT file through the pipeline."""
+    def process_file(self, url: str) -> Tuple[str, List[Dict]]:
+        """Process a single GDELT file through the pipeline.
+        
+        Returns:
+            Tuple of (gdelt_timestamp, processed_documents)
+            gdelt_timestamp is extracted from filename like '20251205144500' from '20251205144500.export.CSV.zip'
+        """
+        filename = url.split("/")[-1]
+        # Extract GDELT timestamp from filename: 20251205144500.export.CSV.zip -> 20251205144500
+        gdelt_timestamp = filename.split(".")[0] if "." in filename else filename
+        
         try:
             # Fetch and parse events
+            logger.debug(f"📥 Downloading: {filename}")
             raw_events = self.fetcher.download_and_parse_events(url)
             self.stats["events_fetched"] += len(raw_events)
+            logger.debug(f"   └─ Parsed {len(raw_events)} raw events from {filename}")
             
             # Filter for target events
             filtered_events = [e for e in raw_events if self.fetcher.is_target_event(e)]
             self.stats["events_filtered"] += len(filtered_events)
+            logger.debug(f"   └─ Filtered to {len(filtered_events)} target events (countries: {TARGET_COUNTRIES})")
             
             # Process through pipeline
             processed = []
+            scrape_count = 0
             for event in filtered_events:
                 try:
                     bronze = process_bronze(event)
                     silver = process_silver(bronze, self.skip_scraping, self.firecrawl_url)
+                    if silver.get("article_context"):
+                        scrape_count += 1
                     gold = process_gold(silver)
                     processed.append(gold)
                 except Exception as e:
-                    logger.error(f"Error processing event: {e}")
+                    logger.error(f"Error processing event {event.get('GLOBALEVENTID', 'unknown')}: {e}")
                     self.stats["errors"] += 1
             
             self.stats["events_processed"] += len(processed)
             self.stats["files_processed"] += 1
             
-            return processed
+            if not self.skip_scraping:
+                logger.debug(f"   └─ Scraped {scrape_count}/{len(processed)} articles")
+            
+            logger.info(f"✅ Processed {filename}: {len(raw_events)} raw → {len(filtered_events)} filtered → {len(processed)} gold events")
+            
+            return (gdelt_timestamp, processed)
             
         except Exception as e:
-            logger.error(f"Error processing file {url}: {e}")
+            logger.error(f"❌ Error processing file {filename}: {e}")
             self.stats["errors"] += 1
-            return []
+            return (gdelt_timestamp, [])
     
     def run(self, start_date: datetime, end_date: datetime) -> Dict:
         """Run the backfill process for a date range."""
-        logger.info(f"Starting backfill from {start_date.date()} to {end_date.date()}")
+        logger.info(f"🚀 Starting backfill from {start_date.date()} to {end_date.date()}")
+        logger.info(f"📋 Configuration:")
+        logger.info(f"   ├─ GCS Bucket: {self.gcs_client.bucket_name if self.gcs_client else 'None'}")
+        logger.info(f"   ├─ Skip Scraping: {self.skip_scraping}")
+        logger.info(f"   ├─ Firecrawl URL: {self.firecrawl_url or 'Not configured'}")
+        logger.info(f"   ├─ Max Workers: {self.max_workers}")
+        logger.info(f"   └─ Batch Size: {self.batch_size}")
         start_time = time.time()
         
         # Get file URLs
         file_urls = self.fetcher.get_file_urls_for_date_range(start_date, end_date)
         
         if not file_urls:
-            logger.warning("No files found for the specified date range")
+            logger.warning("⚠️ No files found for the specified date range")
             return self.stats
         
-        logger.info(f"Processing {len(file_urls)} files with {self.max_workers} workers")
+        logger.info(f"📂 Processing {len(file_urls)} files with {self.max_workers} workers")
+        logger.info(f"   └─ Estimated time: ~{len(file_urls) * 2 / self.max_workers / 60:.1f} minutes (varies by network)")
         
-        all_documents = []
-        
-        # Process files in parallel
+        # Process files in parallel - each file uploads separately with its GDELT timestamp
         with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
             futures = {executor.submit(self.process_file, url): url for url in file_urls}
             
             for i, future in enumerate(as_completed(futures)):
                 url = futures[future]
                 try:
-                    documents = future.result()
-                    all_documents.extend(documents)
+                    gdelt_timestamp, documents = future.result()
                     
-                    # Upload batch when threshold reached
-                    if len(all_documents) >= self.batch_size:
-                        self._upload_batch(all_documents, start_date)
-                        all_documents = []
+                    # Upload each file's documents with the GDELT source timestamp
+                    if documents:
+                        self._upload_batch(documents, gdelt_timestamp)
                     
                     # Progress logging
                     if (i + 1) % 10 == 0:
-                        logger.info(f"Progress: {i + 1}/{len(file_urls)} files, {self.stats['events_processed']} events processed")
+                        elapsed_so_far = time.time() - start_time
+                        rate = (i + 1) / elapsed_so_far if elapsed_so_far > 0 else 0
+                        remaining = (len(file_urls) - i - 1) / rate if rate > 0 else 0
+                        logger.info(f"📊 Progress: {i + 1}/{len(file_urls)} files ({(i+1)*100/len(file_urls):.1f}%)")
+                        logger.info(f"   ├─ Events: {self.stats['events_fetched']:,} fetched → {self.stats['events_filtered']:,} filtered → {self.stats['events_processed']:,} processed")
+                        logger.info(f"   ├─ Batches uploaded: {self.stats['batches_uploaded']}")
+                        logger.info(f"   ├─ Errors: {self.stats['errors']}")
+                        logger.info(f"   └─ ETA: ~{remaining/60:.1f} minutes remaining")
                         
                 except Exception as e:
-                    logger.error(f"Error in future for {url}: {e}")
+                    logger.error(f"❌ Error in future for {url}: {e}")
                     self.stats["errors"] += 1
         
-        # Upload remaining documents
-        if all_documents:
-            self._upload_batch(all_documents, start_date)
-        
         elapsed = time.time() - start_time
-        logger.info(f"Backfill completed in {elapsed:.2f}s")
-        logger.info(f"Stats: {json.dumps(self.stats, indent=2)}")
+        logger.info(f"")
+        logger.info(f"{'='*60}")
+        logger.info(f"🎉 BACKFILL COMPLETED in {elapsed/60:.2f} minutes")
+        logger.info(f"{'='*60}")
+        logger.info(f"📈 Final Statistics:")
+        logger.info(f"   ├─ Files processed: {self.stats['files_processed']:,}")
+        logger.info(f"   ├─ Events fetched: {self.stats['events_fetched']:,}")
+        logger.info(f"   ├─ Events filtered: {self.stats['events_filtered']:,}")
+        logger.info(f"   ├─ Events processed: {self.stats['events_processed']:,}")
+        logger.info(f"   ├─ Batches uploaded: {self.stats['batches_uploaded']}")
+        logger.info(f"   └─ Errors: {self.stats['errors']}")
         
         return self.stats
     
-    def _upload_batch(self, documents: List[Dict], date: datetime):
-        """Upload a batch of documents to GCS."""
+    def _upload_batch(self, documents: List[Dict], gdelt_timestamp: str):
+        """Upload a batch of documents to GCS.
+        
+        Args:
+            documents: List of processed documents to upload
+            gdelt_timestamp: GDELT source file timestamp (e.g., '20251205144500')
+                           This comes from the source file like 20251205144500.export.CSV.zip
+        """
         if not self.gcs_client or not documents:
+            logger.debug(f"⏭️ Skipping batch upload (client: {bool(self.gcs_client)}, docs: {len(documents)})")
             return
         
-        timestamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
-        date_str = date.strftime("%Y/%m")
-        blob_path = f"{GCS_BACKFILL_PREFIX}{date_str}/batch_{timestamp}_{len(documents)}.jsonl"
+        # Store all data in backfill/2025/01/ folder
+        date_str = "2025/01"
+        
+        # Use GDELT source timestamp in filename for easy debugging
+        # Format: gdelt_YYYYMMDDHHMMSS_COUNT.jsonl
+        blob_path = f"{GCS_BACKFILL_PREFIX}{date_str}/gdelt_{gdelt_timestamp}_{len(documents)}.jsonl"
         
         try:
+            logger.info(f"☁️ Uploading: {len(documents)} docs from GDELT {gdelt_timestamp} → gs://{self.gcs_client.bucket_name}/{blob_path}")
             self.gcs_client.upload_jsonl(blob_path, documents)
             self.stats["batches_uploaded"] += 1
+            logger.info(f"   └─ ✅ Batch #{self.stats['batches_uploaded']} uploaded successfully")
         except Exception as e:
-            logger.error(f"Error uploading batch: {e}")
+            logger.error(f"❌ Error uploading batch to {blob_path}: {e}")
             self.stats["errors"] += 1
 
 
@@ -613,7 +670,7 @@ def create_app():
         return jsonify({
             "status": "healthy",
             "service": "gdelt-backfill",
-            "timestamp": datetime.utcnow().isoformat()
+            "timestamp": datetime.now(timezone.utc).isoformat()
         })
     
     @app.route("/backfill", methods=["POST"])
@@ -623,7 +680,7 @@ def create_app():
         
         # Parse date range
         days_back = data.get("days_back", 30)
-        end_date = datetime.utcnow()
+        end_date = datetime.now(timezone.utc)
         start_date = end_date - timedelta(days=days_back)
         
         if "start_date" in data:
@@ -696,7 +753,7 @@ def main():
         app.run(host="0.0.0.0", port=args.port)
     else:
         # Parse dates
-        end_date = datetime.utcnow()
+        end_date = datetime.now(timezone.utc)
         if args.end_date:
             end_date = datetime.fromisoformat(args.end_date)
         

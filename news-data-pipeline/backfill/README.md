@@ -14,6 +14,32 @@ Designed to run on **Google Cloud Run** as a job or HTTP-triggered service.
 - Parallel processing with configurable workers
 - HTTP API for Cloud Run integration
 
+## Two-Step Backfill Process
+
+Due to memory constraints on Cloud Run (max 4GB), the backfill process is split into two steps:
+
+### Step 1: Cloud Scraper (Cloud Run)
+Runs `backfill_runner.py` in this directory.
+- Fetches GDELT data quickly
+- Stores to GCS with `needs_reprocessing: True` flag
+- **Skips** expensive operations (Company tagging, Embeddings) to stay within memory limits.
+
+### Step 2: Local Processing (Local Machine)
+Runs `../local_processing/reprocess_backfill.py`.
+- Downloads "Silver" data from GCS
+- Applies full gold pipeline processing (Company tagging using `CompanyTagger`)
+- Uploads finished data to `reprocessed/` folder in GCS
+
+```bash
+# Step 1: Deploy and run scraper on Cloud Run (or locally)
+python backfill_runner.py --days-back 30
+
+# Step 2: Run heavy processing locally
+cd ../local_processing
+pip install -r requirements.txt
+python reprocess_backfill.py --days-back 30
+```
+
 ## Quick Start
 
 ### Local Development
@@ -69,6 +95,7 @@ gcloud run deploy gdelt-backfill \
 | `GCS_BUCKET_NAME` | (required) | GCS bucket for storing backfill data |
 | `GCS_CREDENTIALS` | (optional) | Base64-encoded service account JSON. If not set, uses default credentials (ADC) |
 | `GCS_BACKFILL_PREFIX` | `backfill/` | Prefix for backfill data in GCS |
+| `GCS_REPROCESSED_PREFIX` | `reprocessed/` | Prefix for reprocessed data in GCS |
 | `BACKFILL_MAX_WORKERS` | `5` | Number of parallel workers for file processing |
 | `BACKFILL_BATCH_SIZE` | `100` | Documents per batch upload to GCS |
 | `FIRECRAWL_URL` | (optional) | Firecrawl API URL for article scraping |
@@ -112,18 +139,41 @@ Response:
 
 ## GCS Data Structure
 
-Backfilled data is stored in JSON Lines format:
+### Backfilled Data (before reprocessing)
 
 ```
 gs://submission_some/
   backfill/
     2024/11/
-      batch_20241201_120000_100.jsonl
-      batch_20241201_120530_100.jsonl
+      gdelt_20241115120000_756.jsonl   # Named by GDELT source timestamp
+      gdelt_20241115121500_892.jsonl
       ...
     2024/12/
       ...
 ```
+
+### Reprocessed Data (with company tags)
+
+```
+gs://submission_some/
+  reprocessed/
+    2024/11/
+      gdelt_20241115120000_756.jsonl   # Same naming, different prefix
+      ...
+```
+
+### File Naming Convention
+
+```
+gdelt_YYYYMMDDHHMMSS_COUNT.jsonl
+      │              │
+      │              └── Number of documents in file
+      └── GDELT source file timestamp (from 20241115120000.export.CSV.zip)
+```
+
+This makes it easy to trace back which GDELT source file produced which output.
+
+### Document Schema
 
 Each document in the JSONL file contains:
 ```json
@@ -136,8 +186,20 @@ Each document in the JSONL file contains:
     "sentiment_category": "positive",
     "region": "South Asia",
     "country_code": "IN",
+    "article_title": "...",
+    "article_content": "...",
+    "source_url": "https://...",
     "backfill": true,
-    "backfill_timestamp": "2024-12-05T10:30:00"
+    "backfill_timestamp": "2024-12-05T10:30:00Z",
+    
+    // Added by reprocess_backfill.py:
+    "reprocessed": true,
+    "reprocessed_timestamp": "2024-12-06T14:00:00Z",
+    "has_company_mention": true,
+    "company_tickers": ["RELIANCE.NS", "TCS.NS"],
+    "company_names": ["Reliance Industries", "Tata Consultancy Services"],
+    "sectors": ["Energy", "Technology"],
+    "markets": ["NSE", "BSE"]
   }
 }
 ```
@@ -158,10 +220,26 @@ gcloud scheduler jobs create http gdelt-monthly-backfill \
   --oidc-service-account-email scheduler-sa@YOUR_PROJECT.iam.gserviceaccount.com
 ```
 
+## Loading Backfilled Data into Vector Store
+
+The gold pipeline can load backfilled/reprocessed data from GCS:
+
+```python
+# In gold_pipeline.py or via API
+from gold_pipeline import GCSPersistenceManager
+
+gcs = GCSPersistenceManager(bucket_name="submission_some")
+documents = gcs.load_documents_for_date_range(
+    start_date=datetime(2024, 11, 1),
+    end_date=datetime(2024, 11, 30)
+)
+```
+
 ## Notes
 
 - GDELT updates every 15 minutes, so ~2,880 files per month
 - Each file contains ~1,000-10,000 events globally
 - After filtering for target countries, expect ~5-15% of events
 - Estimated storage: ~1-2 GB per month of backfilled data
-- Processing time: ~30-60 minutes for 30 days with 5 workers
+- **Backfill time**: ~30-60 minutes for 30 days with 5 workers
+- **Reprocess time**: ~2-4 hours for 30 days (company tagging is CPU-intensive)

@@ -13,3 +13,4 @@ requests>=2.31.0
 
 # Core utilities
 python-dotenv>=1.0.0
+
