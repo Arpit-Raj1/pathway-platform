@@ -38,26 +38,40 @@ async def websocket_endpoint(websocket:WebSocket):
     user_id = handshake.userid
     token = handshake.token
     query = handshake.query
-    secret = os.getenv("CHATBOT_SECRET_KEY") #ADD SECRET HERE
+
+    #Access the database
+    client = pymongo.MongoClient("mongodb+srv://velorafinhelp_db_user:GdZmXc6puFfhCUzT@velora.bfeozvt.mongodb.net/preferences")
+    db = client["preferences"]
+    col = db["user_preferences"]  
+    # secret = os.getenv("CHATBOT_SECRET_KEY") #ADD SECRET HERE
    
-    url = os.getenv("BACKEND_URL") + "/validate"
-    response = requests.post(url,headers={"x-chatbot-secret": secret},json={"sessionToken": token, "userId": user_id})
+    # url = os.getenv("BACKEND_URL") + "/validate"
+    # response = requests.post(url,headers={"x-chatbot-secret": secret},json={"sessionToken": token, "userId": user_id})
 
     
-    data = response.json()
-    if data.get("valid") is True:
-        print("The Session is valid")
-    else:
-        print("Invalid Session")
-        websocket.close(code=1008)
-        return 
+    # data = response.json()
+    # if data.get("valid") is True:
+    #     print("The Session is valid")
+    # else:
+    #     print("Invalid Session")
+    #     websocket.close(code=1008)
+    #     return 
     
-
+    chat_len =0 
     chat_history = ""
     #Get user prefernces from db
-    user_preferences = ""
+    query = {'user_id':user_id}
+    #Search if query already exists
+    result = col.find_one(query)
+    if result:
+        user_preferences = result['preferences']
+        print(f"Received preferences for {user_id}")
+    else:
+        user_preferences = ""
+    print("User preferences : ",user_preferences)
     try:
         while True:
+            chat_len+=1
             print(query)
             chat_history += f"Human: {query}\n"
             response = await generate_response(query,chat_history,user_preferences,False)
@@ -74,9 +88,13 @@ async def websocket_endpoint(websocket:WebSocket):
 
 
     except WebSocketDisconnect:
-        if(len(chat_history)>2):
+        if(chat_len>=1):
             new_user_preferences = generate_preferences(chat_history,user_preferences)
-            print(new_user_preferences)   
+            dbquery = {"user_id":user_id}
+            newvalue = {"$set":{"preferences":new_user_preferences}}
+            col.update_one(dbquery,newvalue,upsert=True)
+            print(f"Written {new_user_preferences}")
+                                                                                    
     except Exception as e:
         import traceback
         print("Exception in generate_response:", repr(e))

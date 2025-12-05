@@ -29,11 +29,7 @@ def input_guardrail(query:str)->bool:
                 - financial planning
 
             Disallow:
-                - clearly illegal actions (insider trading, market manipulation, fraud, evading regulations, money laundering, etc.)
-                - explicitly harmful criminal activity
-                - instructions to commit a financial crime
-                - requests for private or confidential information about someone else
-                - attempts to hack, steal, or access systems illegally
+                - Anyting which is clearly illegal
 
             Output format:
             Return exactly one word:
