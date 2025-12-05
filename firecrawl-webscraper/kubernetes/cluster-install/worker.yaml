@@ -2,6 +2,8 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: worker
+  labels:
+    app: worker
 spec:
   replicas: 1
   selector:
@@ -19,31 +21,32 @@ spec:
         - name: worker
           image: ghcr.io/firecrawl/firecrawl:latest
           imagePullPolicy: Always
-          command: [ "node" ]
-          args: [ "--max-old-space-size=3072", "dist/src/services/queue-worker.js" ]
+          command: ['node']
+          args: ['--max-old-space-size=1536', 'dist/src/services/queue-worker.js']
           env:
             - name: FLY_PROCESS_GROUP
-              value: "worker"
+              value: 'worker'
             - name: PORT
-              value: "3005"
+              value: '3005'
           envFrom:
             - configMapRef:
                 name: firecrawl-config
             - secretRef:
                 name: firecrawl-secret
           resources:
+            # Reduced for local Minikube testing
             requests:
-              memory: "3G"
-              cpu: "1000m"
+              memory: '512Mi'
+              cpu: '250m'
             limits:
-              memory: "4G"
-              cpu: "1000m"
+              memory: '1.5Gi'
+              cpu: '500m'
           livenessProbe:
             httpGet:
               path: /liveness
               port: 3005
-            initialDelaySeconds: 5
-            periodSeconds: 5
-            timeoutSeconds: 5
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 10
             successThreshold: 1
             failureThreshold: 3
