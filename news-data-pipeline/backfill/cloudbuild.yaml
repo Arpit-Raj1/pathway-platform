@@ -1,0 +1,50 @@
+# Cloud Run deployment configuration
+# Deploy using: gcloud run services replace cloudbuild.yaml
+
+steps:
+  # Build the container image
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['build', '-t', 'gcr.io/$PROJECT_ID/gdelt-backfill:$COMMIT_SHA', '.']
+    dir: 'news-data-pipeline/backfill'
+
+  # Push the container image to Container Registry
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['push', 'gcr.io/$PROJECT_ID/gdelt-backfill:$COMMIT_SHA']
+
+  # Deploy container image to Cloud Run
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'deploy'
+      - 'gdelt-backfill'
+      - '--image'
+      - 'gcr.io/$PROJECT_ID/gdelt-backfill:$COMMIT_SHA'
+      - '--region'
+      - '${_REGION}'
+      - '--platform'
+      - 'managed'
+      - '--memory'
+      - '2Gi'
+      - '--timeout'
+      - '3600'
+      - '--concurrency'
+      - '1'
+      - '--max-instances'
+      - '1'
+      - '--set-env-vars'
+      - 'GCS_BUCKET_NAME=${_GCS_BUCKET}'
+      - '--service-account'
+      - '${_SERVICE_ACCOUNT}'
+      - '--no-allow-unauthenticated'
+
+images:
+  - 'gcr.io/$PROJECT_ID/gdelt-backfill:$COMMIT_SHA'
+
+substitutions:
+  _REGION: us-central1
+  _GCS_BUCKET: submission_some
+  _SERVICE_ACCOUNT: backfill-sa@your-project.iam.gserviceaccount.com
+
+options:
+  logging: CLOUD_LOGGING_ONLY
