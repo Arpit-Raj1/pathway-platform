@@ -9,12 +9,16 @@ This pipeline uses Pathway's native vector store instead of Qdrant.
 """
 
 import os
+import base64
 import pathway as pw
 import logging
 import yaml
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 import threading
+from typing import Optional, List, Dict
+from google.cloud import storage
+from google.oauth2 import service_account
 from schemas.gdelt_event_schema import EnrichedEventSchema
 from pathway.xpacks.llm.vector_store import VectorStoreServer
 from pathway.xpacks.llm import embedders
@@ -80,6 +84,25 @@ EMBEDDING_MODEL = os.environ.get('EMBEDDING_MODEL', config.get('pathway', {}).ge
 # Use separate directory for vector store persistence (NOT the scrape cache!)
 VECTOR_STORE_CACHE_DIR = os.environ.get('VECTOR_STORE_CACHE_DIR', config.get('pathway', {}).get('vector_store_cache_dir', './vector_cache'))
 
+# GCS persistence settings for long-term storage (3 months retention)
+GCS_ENABLED = os.environ.get('GCS_ENABLED', config.get('gcs', {}).get('enabled', 'false')).lower() == 'true'
+GCS_BUCKET_NAME = os.environ.get('GCS_BUCKET_NAME', config.get('gcs', {}).get('bucket_name', ''))
+GCS_VECTOR_PREFIX = os.environ.get('GCS_VECTOR_PREFIX', config.get('gcs', {}).get('vector_prefix', 'pathway-vectors/'))
+GCS_SNAPSHOT_PREFIX = os.environ.get('GCS_SNAPSHOT_PREFIX', config.get('gcs', {}).get('snapshot_prefix', 'snapshots/'))
+GCS_CREDENTIALS = os.environ.get('GCS_CREDENTIALS', '')  # Base64-encoded service account JSON
+GCS_SNAPSHOT_INTERVAL_MS = int(os.environ.get('GCS_SNAPSHOT_INTERVAL_MS', config.get('gcs', {}).get('snapshot_interval_ms', '3600000')))  # 1 hour default
+GCS_RETENTION_DAYS = int(os.environ.get('GCS_RETENTION_DAYS', config.get('gcs', {}).get('retention_days', '90')))  # 3 months default
+
+# Environment setting: 'dev' for local file storage, 'prod' for GCS
+ENVIRONMENT = os.environ.get('ENVIRONMENT', config.get('environment', 'dev')).lower()
+LOCAL_SNAPSHOT_DIR = os.environ.get('LOCAL_SNAPSHOT_DIR', config.get('local_persistence', {}).get('snapshot_dir', './snapshots'))
+LOCAL_VECTOR_DIR = os.environ.get('LOCAL_VECTOR_DIR', config.get('local_persistence', {}).get('vector_dir', './vectors'))
+
+# Auto-enable GCS in prod mode if bucket is configured
+if ENVIRONMENT == 'prod' and GCS_BUCKET_NAME and not GCS_ENABLED:
+    GCS_ENABLED = True
+    logger.info("Auto-enabled GCS persistence for production environment")
+
 # Micro-batch settings - should match silver pipeline
 BATCH_FLUSH_INTERVAL_MS = int(os.environ.get('BATCH_FLUSH_INTERVAL_MS', '5000'))  # 5 seconds default
 
@@ -111,7 +134,548 @@ logger.info(f"  Content extractor batch size: {CONTENT_EXTRACTOR_BATCH_SIZE}")
 logger.info(f"  Use semantic extraction: {USE_SEMANTIC_EXTRACTION}")
 logger.info(f"  Batch interval: {BATCH_FLUSH_INTERVAL_MS}ms")
 logger.info(f"  Max batch processing: {CONTENT_EXTRACTOR_BATCH_SIZE} items")
+logger.info(f"  Environment: {ENVIRONMENT.upper()}")
+logger.info(f"  GCS persistence enabled: {GCS_ENABLED}")
+if ENVIRONMENT == 'dev':
+    logger.info(f"  Local snapshot dir: {LOCAL_SNAPSHOT_DIR}")
+    logger.info(f"  Local vector dir: {LOCAL_VECTOR_DIR}")
+if GCS_ENABLED:
+    logger.info(f"  GCS bucket: {GCS_BUCKET_NAME}")
+    logger.info(f"  GCS vector prefix: {GCS_VECTOR_PREFIX}")
+    logger.info(f"  GCS snapshot prefix: {GCS_SNAPSHOT_PREFIX}")
+    logger.info(f"  GCS snapshot interval: {GCS_SNAPSHOT_INTERVAL_MS}ms")
+    logger.info(f"  GCS retention: {GCS_RETENTION_DAYS} days")
 logger.info("=" * 60)
+
+
+# ============================================
+# GCS PERSISTENCE HELPER CLASS
+# ============================================
+
+class GCSPersistenceManager:
+    """
+    Manages GCS-based persistence for the Pathway vector store.
+    Handles JSON snapshot exports and state recovery from GCS.
+    """
+    
+    def __init__(
+        self,
+        bucket_name: str,
+        vector_prefix: str = "pathway-vectors/",
+        snapshot_prefix: str = "snapshots/",
+        credentials_base64: str = "",
+        retention_days: int = 90,
+    ):
+        self.bucket_name = bucket_name
+        self.vector_prefix = vector_prefix
+        self.snapshot_prefix = snapshot_prefix
+        self.retention_days = retention_days
+        self._client: Optional[storage.Client] = None
+        self._bucket: Optional[storage.Bucket] = None
+        self._credentials_base64 = credentials_base64
+        
+    def _get_client(self) -> storage.Client:
+        """Initialize GCS client with credentials."""
+        if self._client is None:
+            if self._credentials_base64:
+                # Decode base64 credentials
+                credentials_json = base64.b64decode(self._credentials_base64).decode('utf-8')
+                credentials_dict = json.loads(credentials_json)
+                credentials = service_account.Credentials.from_service_account_info(credentials_dict)
+                self._client = storage.Client(credentials=credentials)
+                logger.info("GCS client initialized with service account credentials")
+            else:
+                # Use default credentials (ADC - Application Default Credentials)
+                self._client = storage.Client()
+                logger.info("GCS client initialized with default credentials")
+        return self._client
+    
+    def _get_bucket(self) -> storage.Bucket:
+        """Get GCS bucket reference."""
+        if self._bucket is None:
+            client = self._get_client()
+            self._bucket = client.bucket(self.bucket_name)
+        return self._bucket
+    
+    def save_snapshot(self, documents: List[Dict], snapshot_name: Optional[str] = None) -> str:
+        """
+        Save a JSON snapshot of documents to GCS.
+        
+        Args:
+            documents: List of document dictionaries to save
+            snapshot_name: Optional custom snapshot name, defaults to timestamp-based name
+            
+        Returns:
+            GCS blob path of the saved snapshot
+        """
+        if not snapshot_name:
+            timestamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+            snapshot_name = f"snapshot_{timestamp}.jsonl"
+        
+        blob_path = f"{self.snapshot_prefix}{snapshot_name}"
+        bucket = self._get_bucket()
+        blob = bucket.blob(blob_path)
+        
+        # Write as JSON Lines format
+        jsonl_content = "\n".join(json.dumps(doc) for doc in documents)
+        
+        blob.upload_from_string(
+            jsonl_content,
+            content_type="application/jsonl",
+        )
+        
+        logger.info(f"Saved snapshot to GCS: gs://{self.bucket_name}/{blob_path} ({len(documents)} documents)")
+        return blob_path
+    
+    def load_latest_snapshot(self) -> List[Dict]:
+        """
+        Load the most recent snapshot from GCS.
+        
+        Returns:
+            List of document dictionaries from the latest snapshot
+        """
+        bucket = self._get_bucket()
+        blobs = list(bucket.list_blobs(prefix=self.snapshot_prefix))
+        
+        if not blobs:
+            logger.info("No snapshots found in GCS")
+            return []
+        
+        # Sort by name (timestamp-based) and get latest
+        snapshot_blobs = [b for b in blobs if b.name.endswith('.jsonl')]
+        if not snapshot_blobs:
+            logger.info("No JSONL snapshots found in GCS")
+            return []
+        
+        latest_blob = sorted(snapshot_blobs, key=lambda b: b.name, reverse=True)[0]
+        logger.info(f"Loading latest snapshot: gs://{self.bucket_name}/{latest_blob.name}")
+        
+        content = latest_blob.download_as_text()
+        documents = []
+        for line in content.strip().split("\n"):
+            if line:
+                documents.append(json.loads(line))
+        
+        logger.info(f"Loaded {len(documents)} documents from snapshot")
+        return documents
+    
+    def list_snapshots(self, limit: int = 10) -> List[Dict]:
+        """
+        List available snapshots in GCS.
+        
+        Args:
+            limit: Maximum number of snapshots to return
+            
+        Returns:
+            List of snapshot metadata dicts with name, size, created time
+        """
+        bucket = self._get_bucket()
+        blobs = list(bucket.list_blobs(prefix=self.snapshot_prefix))
+        
+        snapshot_blobs = [b for b in blobs if b.name.endswith('.jsonl')]
+        snapshot_blobs = sorted(snapshot_blobs, key=lambda b: b.name, reverse=True)[:limit]
+        
+        return [
+            {
+                "name": b.name,
+                "size_bytes": b.size,
+                "created": b.time_created.isoformat() if b.time_created else None,
+            }
+            for b in snapshot_blobs
+        ]
+    
+    def cleanup_old_snapshots(self) -> int:
+        """
+        Delete snapshots older than retention_days.
+        
+        Returns:
+            Number of deleted snapshots
+        """
+        bucket = self._get_bucket()
+        blobs = list(bucket.list_blobs(prefix=self.snapshot_prefix))
+        
+        cutoff_date = datetime.utcnow() - timedelta(days=self.retention_days)
+        deleted_count = 0
+        
+        for blob in blobs:
+            if blob.time_created and blob.time_created.replace(tzinfo=None) < cutoff_date:
+                logger.info(f"Deleting old snapshot: {blob.name} (created: {blob.time_created})")
+                blob.delete()
+                deleted_count += 1
+        
+        if deleted_count > 0:
+            logger.info(f"Cleaned up {deleted_count} old snapshots (older than {self.retention_days} days)")
+        
+        return deleted_count
+    
+    def save_document(self, event_id: str, document: Dict) -> str:
+        """
+        Save a single document to GCS (for incremental persistence).
+        
+        Args:
+            event_id: Unique event identifier
+            document: Document dictionary to save
+            
+        Returns:
+            GCS blob path
+        """
+        date_prefix = datetime.utcnow().strftime("%Y/%m/%d")
+        blob_path = f"{self.vector_prefix}{date_prefix}/{event_id}.json"
+        
+        bucket = self._get_bucket()
+        blob = bucket.blob(blob_path)
+        
+        blob.upload_from_string(
+            json.dumps(document),
+            content_type="application/json",
+        )
+        
+        return blob_path
+    
+    def load_documents_for_date_range(
+        self,
+        start_date: datetime,
+        end_date: Optional[datetime] = None,
+    ) -> List[Dict]:
+        """
+        Load all documents within a date range from GCS.
+        
+        Args:
+            start_date: Start of date range
+            end_date: End of date range (defaults to now)
+            
+        Returns:
+            List of document dictionaries
+        """
+        if end_date is None:
+            end_date = datetime.utcnow()
+        
+        bucket = self._get_bucket()
+        documents = []
+        
+        current_date = start_date
+        while current_date <= end_date:
+            date_prefix = current_date.strftime("%Y/%m/%d")
+            prefix = f"{self.vector_prefix}{date_prefix}/"
+            
+            blobs = list(bucket.list_blobs(prefix=prefix))
+            for blob in blobs:
+                if blob.name.endswith('.json'):
+                    content = blob.download_as_text()
+                    documents.append(json.loads(content))
+            
+            current_date += timedelta(days=1)
+        
+        logger.info(f"Loaded {len(documents)} documents from date range {start_date.date()} to {end_date.date()}")
+        return documents
+
+
+# ============================================
+# LOCAL FILE PERSISTENCE HELPER CLASS (DEV MODE)
+# ============================================
+
+class LocalPersistenceManager:
+    """
+    Manages local file-based persistence for development environments.
+    Stores JSON snapshots and individual documents on local filesystem.
+    """
+    
+    def __init__(
+        self,
+        snapshot_dir: str = "./snapshots",
+        vector_dir: str = "./vectors",
+        retention_days: int = 90,
+    ):
+        self.snapshot_dir = snapshot_dir
+        self.vector_dir = vector_dir
+        self.retention_days = retention_days
+        
+        # Create directories if they don't exist
+        os.makedirs(self.snapshot_dir, exist_ok=True)
+        os.makedirs(self.vector_dir, exist_ok=True)
+        logger.info(f"Local persistence initialized: snapshots={snapshot_dir}, vectors={vector_dir}")
+    
+    def save_snapshot(self, documents: List[Dict], snapshot_name: Optional[str] = None) -> str:
+        """
+        Save a JSON snapshot of documents to local filesystem.
+        
+        Args:
+            documents: List of document dictionaries to save
+            snapshot_name: Optional custom snapshot name, defaults to timestamp-based name
+            
+        Returns:
+            File path of the saved snapshot
+        """
+        if not snapshot_name:
+            timestamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+            snapshot_name = f"snapshot_{timestamp}.jsonl"
+        
+        file_path = os.path.join(self.snapshot_dir, snapshot_name)
+        
+        # Write as JSON Lines format
+        with open(file_path, 'w') as f:
+            for doc in documents:
+                f.write(json.dumps(doc) + "\n")
+        
+        logger.info(f"Saved snapshot to local: {file_path} ({len(documents)} documents)")
+        return file_path
+    
+    def load_latest_snapshot(self) -> List[Dict]:
+        """
+        Load the most recent snapshot from local filesystem.
+        
+        Returns:
+            List of document dictionaries from the latest snapshot
+        """
+        snapshot_files = [
+            f for f in os.listdir(self.snapshot_dir)
+            if f.endswith('.jsonl') and f.startswith('snapshot_')
+        ]
+        
+        if not snapshot_files:
+            logger.info("No local snapshots found")
+            return []
+        
+        # Sort by name (timestamp-based) and get latest
+        latest_file = sorted(snapshot_files, reverse=True)[0]
+        file_path = os.path.join(self.snapshot_dir, latest_file)
+        
+        logger.info(f"Loading latest snapshot: {file_path}")
+        
+        documents = []
+        with open(file_path, 'r') as f:
+            for line in f:
+                if line.strip():
+                    documents.append(json.loads(line))
+        
+        logger.info(f"Loaded {len(documents)} documents from snapshot")
+        return documents
+    
+    def list_snapshots(self, limit: int = 10) -> List[Dict]:
+        """
+        List available snapshots on local filesystem.
+        
+        Args:
+            limit: Maximum number of snapshots to return
+            
+        Returns:
+            List of snapshot metadata dicts with name, size, created time
+        """
+        snapshot_files = [
+            f for f in os.listdir(self.snapshot_dir)
+            if f.endswith('.jsonl') and f.startswith('snapshot_')
+        ]
+        
+        snapshot_files = sorted(snapshot_files, reverse=True)[:limit]
+        
+        result = []
+        for fname in snapshot_files:
+            file_path = os.path.join(self.snapshot_dir, fname)
+            stat = os.stat(file_path)
+            result.append({
+                "name": fname,
+                "size_bytes": stat.st_size,
+                "created": datetime.fromtimestamp(stat.st_mtime).isoformat(),
+            })
+        
+        return result
+    
+    def cleanup_old_snapshots(self) -> int:
+        """
+        Delete snapshots older than retention_days.
+        
+        Returns:
+            Number of deleted snapshots
+        """
+        cutoff_date = datetime.utcnow() - timedelta(days=self.retention_days)
+        deleted_count = 0
+        
+        for fname in os.listdir(self.snapshot_dir):
+            if not fname.endswith('.jsonl'):
+                continue
+            
+            file_path = os.path.join(self.snapshot_dir, fname)
+            file_time = datetime.fromtimestamp(os.stat(file_path).st_mtime)
+            
+            if file_time < cutoff_date:
+                logger.info(f"Deleting old snapshot: {fname} (created: {file_time})")
+                os.remove(file_path)
+                deleted_count += 1
+        
+        if deleted_count > 0:
+            logger.info(f"Cleaned up {deleted_count} old snapshots (older than {self.retention_days} days)")
+        
+        return deleted_count
+    
+    def save_document(self, event_id: str, document: Dict) -> str:
+        """
+        Save a single document to local filesystem (for incremental persistence).
+        
+        Args:
+            event_id: Unique event identifier
+            document: Document dictionary to save
+            
+        Returns:
+            File path
+        """
+        date_prefix = datetime.utcnow().strftime("%Y/%m/%d")
+        dir_path = os.path.join(self.vector_dir, date_prefix)
+        os.makedirs(dir_path, exist_ok=True)
+        
+        file_path = os.path.join(dir_path, f"{event_id}.json")
+        
+        with open(file_path, 'w') as f:
+            json.dump(document, f)
+        
+        return file_path
+    
+    def load_documents_for_date_range(
+        self,
+        start_date: datetime,
+        end_date: Optional[datetime] = None,
+    ) -> List[Dict]:
+        """
+        Load all documents within a date range from local filesystem.
+        
+        Args:
+            start_date: Start of date range
+            end_date: End of date range (defaults to now)
+            
+        Returns:
+            List of document dictionaries
+        """
+        if end_date is None:
+            end_date = datetime.utcnow()
+        
+        documents = []
+        
+        current_date = start_date
+        while current_date <= end_date:
+            date_prefix = current_date.strftime("%Y/%m/%d")
+            dir_path = os.path.join(self.vector_dir, date_prefix)
+            
+            if os.path.isdir(dir_path):
+                for fname in os.listdir(dir_path):
+                    if fname.endswith('.json'):
+                        file_path = os.path.join(dir_path, fname)
+                        with open(file_path, 'r') as f:
+                            documents.append(json.load(f))
+            
+            current_date += timedelta(days=1)
+        
+        logger.info(f"Loaded {len(documents)} documents from date range {start_date.date()} to {end_date.date()}")
+        return documents
+
+
+# ============================================
+# PERSISTENCE MANAGER INITIALIZATION
+# ============================================
+
+# Initialize persistence manager based on environment
+gcs_manager: Optional[GCSPersistenceManager] = None
+local_manager: Optional[LocalPersistenceManager] = None
+persistence_manager = None  # Unified reference to active manager
+
+if ENVIRONMENT == 'prod' and GCS_ENABLED and GCS_BUCKET_NAME:
+    gcs_manager = GCSPersistenceManager(
+        bucket_name=GCS_BUCKET_NAME,
+        vector_prefix=GCS_VECTOR_PREFIX,
+        snapshot_prefix=GCS_SNAPSHOT_PREFIX,
+        credentials_base64=GCS_CREDENTIALS,
+        retention_days=GCS_RETENTION_DAYS,
+    )
+    persistence_manager = gcs_manager
+    logger.info(f"PROD MODE: GCS persistence manager initialized for bucket: {GCS_BUCKET_NAME}")
+    
+    # Attempt to load latest snapshot on startup for recovery info
+    try:
+        snapshots = gcs_manager.list_snapshots(limit=5)
+        if snapshots:
+            logger.info(f"Found {len(snapshots)} existing snapshots in GCS:")
+            for s in snapshots[:3]:
+                logger.info(f"  - {s['name']} ({s['size_bytes']} bytes)")
+    except Exception as e:
+        logger.warning(f"Could not list GCS snapshots on startup: {e}")
+
+elif ENVIRONMENT == 'dev':
+    local_manager = LocalPersistenceManager(
+        snapshot_dir=LOCAL_SNAPSHOT_DIR,
+        vector_dir=LOCAL_VECTOR_DIR,
+        retention_days=GCS_RETENTION_DAYS,
+    )
+    persistence_manager = local_manager
+    logger.info(f"DEV MODE: Local persistence manager initialized")
+    logger.info(f"  Snapshots: {LOCAL_SNAPSHOT_DIR}")
+    logger.info(f"  Vectors: {LOCAL_VECTOR_DIR}")
+    
+    # List existing local snapshots
+    try:
+        snapshots = local_manager.list_snapshots(limit=5)
+        if snapshots:
+            logger.info(f"Found {len(snapshots)} existing local snapshots:")
+            for s in snapshots[:3]:
+                logger.info(f"  - {s['name']} ({s['size_bytes']} bytes)")
+    except Exception as e:
+        logger.warning(f"Could not list local snapshots on startup: {e}")
+else:
+    logger.warning(f"No persistence manager configured (ENVIRONMENT={ENVIRONMENT}, GCS_ENABLED={GCS_ENABLED})")
+
+
+# ============================================
+# SNAPSHOT BACKGROUND THREAD
+# ============================================
+
+_snapshot_documents: List[Dict] = []
+_snapshot_lock = threading.Lock()
+
+
+def _snapshot_worker():
+    """Background thread that periodically saves snapshots (GCS or local)."""
+    global _snapshot_documents
+    
+    if not persistence_manager:
+        logger.warning("Snapshot worker not started - no persistence manager configured")
+        return
+    
+    interval_seconds = GCS_SNAPSHOT_INTERVAL_MS / 1000.0
+    storage_type = "GCS" if ENVIRONMENT == 'prod' else "local"
+    logger.info(f"Snapshot worker started ({storage_type}, interval: {interval_seconds}s)")
+    
+    while True:
+        try:
+            threading.Event().wait(interval_seconds)
+            
+            with _snapshot_lock:
+                if _snapshot_documents:
+                    docs_to_save = _snapshot_documents.copy()
+                    _snapshot_documents.clear()
+                else:
+                    docs_to_save = []
+            
+            if docs_to_save:
+                persistence_manager.save_snapshot(docs_to_save)
+                # Also cleanup old snapshots periodically
+                persistence_manager.cleanup_old_snapshots()
+            else:
+                logger.debug("No new documents to snapshot")
+                
+        except Exception as e:
+            logger.error(f"Snapshot worker error: {e}")
+
+
+def queue_document_for_snapshot(document: Dict):
+    """Add a document to the snapshot queue."""
+    global _snapshot_documents
+    with _snapshot_lock:
+        _snapshot_documents.append(document)
+
+
+# Start snapshot worker thread if persistence is enabled
+if persistence_manager:
+    snapshot_thread = threading.Thread(target=_snapshot_worker, daemon=True)
+    snapshot_thread.start()
+    logger.info("GCS snapshot background worker started")
+
 
 # Pathway batch UDF for content extraction - processes all items in a micro-batch together
 @pw.udf(max_batch_size=CONTENT_EXTRACTOR_BATCH_SIZE)
@@ -433,6 +997,10 @@ def create_document_content(
         )
     
     logger.debug(f"Indexed event {event_id} - {article_title[:50] if article_title else 'No title'}...")
+    
+    # Queue document for snapshot if persistence is enabled (GCS in prod, local in dev)
+    if persistence_manager:
+        queue_document_for_snapshot(document)
     
     return json.dumps(document).encode('utf-8')
 
