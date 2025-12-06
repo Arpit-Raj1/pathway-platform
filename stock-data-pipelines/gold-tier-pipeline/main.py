@@ -13,7 +13,7 @@ from models.definitions.gru import OptimizedStockGRU
 
 # --- Configuration ---
 KAFKA_BROKER = os.environ.get('KAFKA_BROKER', 'localhost:9092')
-INPUT_TOPIC = "signals_stock_data"
+INPUT_TOPIC = "indicators_stock_data"
 OUTPUT_TOPIC = "gold_stock_data"
 MODEL_PATH = "models/weights/best_stock_gru.pth"
 TRAINED_MODEL_PATH = "models/weights/best_stock_gru_increment.pth"
