@@ -13,7 +13,7 @@ metadata:
   labels:
     app: playwright-service
 spec:
-  replicas: 5
+  replicas: 10
   selector:
     matchLabels:
       app: playwright-service
@@ -86,8 +86,8 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: playwright-service
-  minReplicas: 5
-  maxReplicas: 10
+  minReplicas: 120
+  maxReplicas: 150
   metrics:
     - type: Resource
       resource:

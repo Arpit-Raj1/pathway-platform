@@ -2,23 +2,22 @@
 """
 Backfill Reprocessor - Apply Gold Pipeline Processing to Backfilled Data
 
-This script reads backfilled data from GCS and applies the full gold pipeline
+This script reads backfilled data from local directory and applies the full gold pipeline
 processing that was skipped during fast backfill:
-- Company tagging (CompanyTagger)
-- Key content extraction (transformer-based)
-- Embedding generation (sentence-transformers)
+- Text cleaning (clean_text from clean.py)
+- Key content extraction (transformer-based QA - deepset/roberta-base-squad2)
+- Company tagging (CompanyTagger using extracted content)
+- Metadata enrichment (company tickers, sectors, markets)
 
-The reprocessed data can then be loaded into the Pathway vector store.
+Output matches gold_pipeline format (before vector embedding and storage).
+The reprocessed data is written to a local output directory.
 
 Usage:
-    # Reprocess all backfilled data from last 30 days
+    # Reprocess all data in the 12 folder
     python reprocess_backfill.py
     
-    # Reprocess specific date range
-    python reprocess_backfill.py --start-date 2024-11-01 --end-date 2024-11-30
-    
-    # Dry run (don't upload)
-    python reprocess_backfill.py --dry-run
+    # Process specific month subdirectories
+    python reprocess_backfill.py --months 01 02 03
 """
 
 import os
@@ -26,17 +25,18 @@ import sys
 import argparse
 import logging
 import json
-from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import List, Dict, Optional
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import time
+from glob import glob
 
 # Add parent directory to path for imports
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from google.cloud import storage
 from company_tagger import CompanyTagger
 from content_extractor import extract_key_content, batch_extract_content
+from clean import clean_text
 
 logging.basicConfig(
     level=logging.INFO,
@@ -49,109 +49,87 @@ logger = logging.getLogger(__name__)
 # CONFIGURATION
 # ============================================
 
-GCS_BUCKET_NAME = os.environ.get('GCS_BUCKET_NAME', 'submission_some')
-GCS_BACKFILL_PREFIX = os.environ.get('GCS_BACKFILL_PREFIX', 'backfill/')
-GCS_REPROCESSED_PREFIX = os.environ.get('GCS_REPROCESSED_PREFIX', 'reprocessed/')
+# Local directory settings
+INPUT_DIR = os.environ.get('INPUT_DIR', '11')  # Local folder with data
+OUTPUT_DIR = os.environ.get('OUTPUT_DIR', 'out/11')  # Output folder
 
 # Company tagger settings
-COMPANIES_FILE = os.environ.get('COMPANIES_FILE', '../companies_data.json')
+COMPANIES_FILE = os.environ.get('COMPANIES_FILE', './companies_data.json')
 COMPANY_TAGGER_MODEL = os.environ.get('COMPANY_TAGGER_MODEL', 'sentence-transformers/all-MiniLM-L6-v2')
-COMPANY_TAGGER_THRESHOLD = float(os.environ.get('COMPANY_TAGGER_THRESHOLD', '0.45'))
+COMPANY_TAGGER_THRESHOLD = float(os.environ.get('COMPANY_TAGGER_THRESHOLD', '0.5'))
 
 # Content extraction settings
 CONTENT_EXTRACTOR_MODEL = os.environ.get('CONTENT_EXTRACTOR_MODEL', 'deepset/roberta-base-squad2')
 CONTENT_EXTRACTOR_MAX_LENGTH = int(os.environ.get('CONTENT_EXTRACTOR_MAX_LENGTH', '1500'))
-BATCH_SIZE = int(os.environ.get('REPROCESS_BATCH_SIZE', '32'))
+CONTENT_EXTRACTOR_BATCH_SIZE = int(os.environ.get('CONTENT_EXTRACTOR_BATCH_SIZE', '128'))
+BATCH_SIZE = int(os.environ.get('REPROCESS_BATCH_SIZE', '2000'))
 
 # Processing settings
-MAX_WORKERS = int(os.environ.get('REPROCESS_MAX_WORKERS', '4'))
+MAX_WORKERS = int(os.environ.get('REPROCESS_MAX_WORKERS', '10'))  # File-level parallelism
+DOC_WORKERS = int(os.environ.get('REPROCESS_DOC_WORKERS', '8'))  # Document-level parallelism
 
 
 # ============================================
-# GCS CLIENT
+# LOCAL FILE CLIENT
 # ============================================
 
-class GCSClient:
-    """GCS client for reading/writing backfill data."""
+class LocalFileClient:
+    """Local file client for reading/writing backfill data."""
     
-    def __init__(self, bucket_name: str):
-        self.bucket_name = bucket_name
-        self._client: Optional[storage.Client] = None
-        self._bucket: Optional[storage.Bucket] = None
+    def __init__(self, input_dir: str, output_dir: str):
+        self.input_dir = Path(input_dir)
+        self.output_dir = Path(output_dir)
+        # Create output directory if it doesn't exist
+        self.output_dir.mkdir(parents=True, exist_ok=True)
     
-    def _get_client(self) -> storage.Client:
-        if self._client is None:
-            self._client = storage.Client()
-        return self._client
-    
-    def _get_bucket(self) -> storage.Bucket:
-        if self._bucket is None:
-            self._bucket = self._get_client().bucket(self.bucket_name)
-        return self._bucket
-    
-    def list_backfill_files(self, prefix: str, start_date: datetime, end_date: datetime) -> List[str]:
-        """List backfill files in date range."""
-        bucket = self._get_bucket()
+    def list_backfill_files(self, months: Optional[List[str]] = None) -> List[str]:
+        """List backfill JSONL files from local directory."""
         files = []
         
-        # Iterate through year/month folders
-        current_date = start_date
-        while current_date <= end_date:
-            year_month = current_date.strftime("%Y/%m")
-            folder_prefix = f"{prefix}{year_month}/"
-            
-            blobs = bucket.list_blobs(prefix=folder_prefix)
-            for blob in blobs:
-                if blob.name.endswith('.jsonl'):
-                    # Parse the GDELT timestamp from filename: gdelt_YYYYMMDDHHMMSS_COUNT.jsonl
-                    filename = blob.name.split('/')[-1]
-                    if filename.startswith('gdelt_'):
-                        parts = filename.replace('gdelt_', '').replace('.jsonl', '').split('_')
-                        if len(parts) >= 1:
-                            file_date_str = parts[0][:8]  # YYYYMMDD
-                            try:
-                                file_date = datetime.strptime(file_date_str, "%Y%m%d")
-                                if start_date.date() <= file_date.date() <= end_date.date():
-                                    files.append(blob.name)
-                            except ValueError:
-                                continue
-            
-            # Move to next month
-            if current_date.month == 12:
-                current_date = current_date.replace(year=current_date.year + 1, month=1)
-            else:
-                current_date = current_date.replace(month=current_date.month + 1)
+        # If specific months specified, only look in those
+        if months:
+            search_dirs = [self.input_dir / month for month in months if (self.input_dir / month).exists()]
+        else:
+            # Get all subdirectories (month folders like 01, 02, etc.)
+            search_dirs = [d for d in self.input_dir.iterdir() if d.is_dir()]
         
+        for month_dir in search_dirs:
+            # Find all .jsonl files in the month directory
+            jsonl_files = sorted(month_dir.glob('*.jsonl'))
+            files.extend([str(f.relative_to(self.input_dir)) for f in jsonl_files])
+        
+        logger.info(f"Found {len(files)} JSONL files to process")
         return sorted(files)
     
-    def read_jsonl(self, blob_path: str) -> List[Dict]:
-        """Read JSONL file from GCS."""
-        bucket = self._get_bucket()
-        blob = bucket.blob(blob_path)
-        content = blob.download_as_text()
-        
+    def read_jsonl(self, file_path: str) -> List[Dict]:
+        """Read JSONL file from local directory."""
+        full_path = self.input_dir / file_path
         documents = []
-        for line in content.strip().split('\n'):
-            if line.strip():
-                documents.append(json.loads(line))
+        
+        with open(full_path, 'r', encoding='utf-8') as f:
+            for line in f:
+                line = line.strip()
+                if line:
+                    documents.append(json.loads(line))
         
         return documents
     
-    def write_jsonl(self, blob_path: str, documents: List[Dict]) -> str:
-        """Write documents as JSONL to GCS."""
-        bucket = self._get_bucket()
-        blob = bucket.blob(blob_path)
+    def write_jsonl(self, file_path: str, documents: List[Dict]) -> str:
+        """Write documents as JSONL to local output directory."""
+        # Preserve directory structure in output
+        output_path = self.output_dir / file_path
+        output_path.parent.mkdir(parents=True, exist_ok=True)
         
-        jsonl_content = '\n'.join(json.dumps(doc) for doc in documents)
-        blob.upload_from_string(jsonl_content, content_type='application/jsonl')
+        with open(output_path, 'w', encoding='utf-8') as f:
+            for doc in documents:
+                f.write(json.dumps(doc) + '\n')
         
-        return f"gs://{self.bucket_name}/{blob_path}"
+        return str(output_path)
 
 
 # ============================================
 # GOLD PIPELINE PROCESSING
 # ============================================
-
 class GoldProcessor:
     """Applies gold pipeline processing to backfilled documents."""
     
@@ -161,22 +139,32 @@ class GoldProcessor:
         tagger_model: str,
         tagger_threshold: float,
         batch_size: int = 32,
+        content_batch_size: int = 32,
+        doc_workers: int = 8,
     ):
         logger.info(f"Initializing GoldProcessor...")
         logger.info(f"  Companies file: {companies_file}")
         logger.info(f"  Tagger model: {tagger_model}")
         logger.info(f"  Tagger threshold: {tagger_threshold}")
         logger.info(f"  Batch size: {batch_size}")
+        logger.info(f"  Content extraction batch size: {content_batch_size}")
+        logger.info(f"  Document workers: {doc_workers}")
         
         self.batch_size = batch_size
+        self.content_batch_size = content_batch_size
+        self.doc_workers = doc_workers
         
-        # Initialize company tagger
+        # Verify companies file exists
+        if not os.path.exists(companies_file):
+            raise FileNotFoundError(f"Companies file not found: {companies_file}")
+        
+        # Initialize company tagger (this downloads embedding model on first run - can take a few minutes)
+        logger.info(f"⏳ Loading CompanyTagger (first run downloads ~100MB model, please wait)...")
         self.company_tagger = CompanyTagger(
             companies_file=companies_file,
             embedding_model=tagger_model,
-            semantic_threshold=tagger_threshold,
         )
-        logger.info("Company tagger initialized")
+        logger.info("✓ Company tagger initialized successfully")
     
     def _build_empty_company_tags(self) -> dict:
         """Return empty company tags dict for articles without content."""
@@ -197,78 +185,117 @@ class GoldProcessor:
             "primary_match_count": 0,
         }
     
-    def process_batch(self, documents: List[Dict]) -> List[Dict]:
+    def process_single_document(self, doc: Dict) -> Dict:
         """
-        Process a batch of documents with gold pipeline transformations.
+        Process a single document with gold pipeline transformations.
         
         Applies:
+        - Text cleaning (clean_text)
         - Company tagging
-        - Key content extraction (if article content exists)
         - Updates metadata with company tags
+        """
+        new_doc = doc.copy()
+        
+        # Extract fields directly from the document (not nested in metadata)
+        title = new_doc.get('article_title', '')
+        content = new_doc.get('article_context', '')  # article_context in the data
+        
+        # Apply text cleaning to content
+        if content:
+            content = clean_text(content)
+            new_doc['article_context'] = content  # Update with cleaned content
+        
+        # Tag companies if there's content
+        if title or content:
+            country = new_doc.get('country_code', '')
+            category = new_doc.get('event_category', '')
+            
+            company_tags = self.company_tagger.tag_article(
+                title,
+                content,
+                include_sector_related=True,
+                include_fuzzy=True,
+                article_country=country,
+                event_category=category,
+            )
+        else:
+            company_tags = self._build_empty_company_tags()
+        
+        # Add company tags directly to document (not nested in metadata)
+        new_doc['company_tags'] = company_tags
+        new_doc['has_company_mention'] = company_tags.get('has_company_mention', False)
+        new_doc['company_tickers'] = company_tags.get('company_tickers', [])
+        new_doc['company_names'] = company_tags.get('company_names', [])
+        new_doc['sectors'] = company_tags.get('sectors', [])
+        new_doc['markets'] = company_tags.get('markets', [])
+        
+        # Mark as reprocessed
+        new_doc['reprocessed'] = True
+        
+        return new_doc
+    
+    def process_batch(self, documents: List[Dict]) -> List[Dict]:
+        """
+        Process a batch of documents using batch company tagging to avoid
+        per-document embedding calls (major speedup vs. per-doc tagging).
+        Includes content extraction to match gold_pipeline output.
         """
         if not documents:
             return []
-        
-        # Prepare articles for batch tagging
-        articles_with_content = []
-        content_indices = []
+
+        # Step 1: Clean content (cheap compared to tagging)
+        cleaned_contents = []
+        titles = []
         countries = []
         categories = []
-        
-        for idx, doc in enumerate(documents):
-            metadata = doc.get('metadata', {})
-            title = metadata.get('article_title', '')
-            content = metadata.get('article_content', '')
+        for doc in documents:
+            content = doc.get('article_context', '')
+            content = clean_text(content) if content else content
+            cleaned_contents.append(content)
+            titles.append(doc.get('article_title', ''))
+            countries.append(doc.get('country_code', ''))
+            categories.append(doc.get('event_category', ''))
+
+        # Step 2: Extract key content using transformer-based QA model (matches gold_pipeline)
+        extracted_contents = []
+        for i in range(0, len(cleaned_contents), self.content_batch_size):
+            batch_titles = titles[i:i + self.content_batch_size]
+            batch_contents = cleaned_contents[i:i + self.content_batch_size]
             
-            if title or content:
-                articles_with_content.append((title, content))
-                content_indices.append(idx)
-                countries.append(metadata.get('country_code', ''))
-                categories.append(metadata.get('event_category', ''))
-        
-        # Batch tag companies
-        tag_results = []
-        if articles_with_content:
-            logger.debug(f"Batch tagging {len(articles_with_content)} articles")
-            tag_results = self.company_tagger.tag_articles_batch(
-                articles_with_content,
-                include_sector_related=True,
-                include_fuzzy=True,
-                article_countries=countries,
-                event_categories=categories,
+            # Use batch_extract_content for efficiency
+            batch_extracted = batch_extract_content(
+                batch_titles,
+                batch_contents,
             )
-        
-        # Update documents with company tags
-        processed_docs = []
-        for idx, doc in enumerate(documents):
+            extracted_contents.extend(batch_extracted)
+
+        # Step 3: Batch tag using extracted content (matches gold_pipeline tagging input)
+        tag_results = self.company_tagger.tag_articles_batch(
+            list(zip(titles, extracted_contents)),  # Use extracted_contents, not cleaned_contents
+            include_sector_related=True,
+            include_fuzzy=True,
+            article_countries=countries,
+            event_categories=categories,
+        )
+
+        # Step 4: Build output documents with all gold_pipeline fields
+        processed_docs: List[Dict] = []
+        for doc, cleaned_content, extracted_content, tags in zip(
+            documents, cleaned_contents, extracted_contents, tag_results
+        ):
             new_doc = doc.copy()
-            metadata = new_doc.get('metadata', {}).copy()
-            
-            # Find if this document was tagged
-            if idx in content_indices:
-                tag_idx = content_indices.index(idx)
-                if tag_idx < len(tag_results):
-                    company_tags = tag_results[tag_idx]
-                else:
-                    company_tags = self._build_empty_company_tags()
-            else:
-                company_tags = self._build_empty_company_tags()
-            
-            # Add company tags to metadata
-            metadata['company_tags'] = company_tags
-            metadata['has_company_mention'] = company_tags.get('has_company_mention', False)
-            metadata['company_tickers'] = company_tags.get('company_tickers', [])
-            metadata['company_names'] = company_tags.get('company_names', [])
-            metadata['sectors'] = company_tags.get('sectors', [])
-            metadata['markets'] = company_tags.get('markets', [])
-            
-            # Mark as reprocessed
-            metadata['reprocessed'] = True
-            metadata['reprocessed_timestamp'] = datetime.now(timezone.utc).isoformat()
-            
-            new_doc['metadata'] = metadata
+            # Keep both raw cleaned content and extracted content (gold_pipeline keeps both)
+            new_doc['article_context'] = cleaned_content
+            new_doc['extracted_content'] = extracted_content  # Gold pipeline field
+            new_doc['company_tags'] = tags
+            new_doc['has_company_mention'] = tags.get('has_company_mention', False)
+            new_doc['company_tickers'] = tags.get('company_tickers', [])
+            new_doc['company_names'] = tags.get('company_names', [])
+            new_doc['sectors'] = tags.get('sectors', [])
+            new_doc['markets'] = tags.get('markets', [])
+            new_doc['reprocessed'] = True
             processed_docs.append(new_doc)
-        
+
         return processed_docs
 
 
@@ -281,48 +308,46 @@ class ReprocessorOrchestrator:
     
     def __init__(
         self,
-        gcs_bucket: str,
-        backfill_prefix: str,
-        reprocessed_prefix: str,
+        input_dir: str,
+        output_dir: str,
         companies_file: str,
         tagger_model: str,
         tagger_threshold: float,
         batch_size: int = 32,
         max_workers: int = 4,
-        dry_run: bool = False,
+        doc_workers: int = 8,
     ):
-        self.gcs_client = GCSClient(gcs_bucket)
-        self.backfill_prefix = backfill_prefix
-        self.reprocessed_prefix = reprocessed_prefix
+        self.file_client = LocalFileClient(input_dir, output_dir)
         self.batch_size = batch_size
         self.max_workers = max_workers
-        self.dry_run = dry_run
         
         self.processor = GoldProcessor(
             companies_file=companies_file,
             tagger_model=tagger_model,
             tagger_threshold=tagger_threshold,
             batch_size=batch_size,
+            content_batch_size=CONTENT_EXTRACTOR_BATCH_SIZE,
+            doc_workers=doc_workers,
         )
         
         self.stats = {
             "files_processed": 0,
             "documents_processed": 0,
             "documents_with_companies": 0,
-            "files_uploaded": 0,
+            "files_written": 0,
             "errors": 0,
         }
     
-    def process_file(self, blob_path: str) -> Dict:
+    def process_file(self, file_path: str) -> Dict:
         """Process a single backfill file."""
-        filename = blob_path.split('/')[-1]
+        filename = file_path.split('/')[-1]
         
         try:
             # Read documents
-            documents = self.gcs_client.read_jsonl(blob_path)
+            documents = self.file_client.read_jsonl(file_path)
             logger.info(f"📥 Read {len(documents)} documents from {filename}")
             
-            # Process in batches
+            # Process in batches (batch tagging avoids per-doc embedding calls)
             processed_docs = []
             for i in range(0, len(documents), self.batch_size):
                 batch = documents[i:i + self.batch_size]
@@ -332,17 +357,13 @@ class ReprocessorOrchestrator:
             # Count documents with company mentions
             docs_with_companies = sum(
                 1 for doc in processed_docs
-                if doc.get('metadata', {}).get('has_company_mention', False)
+                if doc.get('has_company_mention', False)
             )
             
             # Write reprocessed data
-            if not self.dry_run and processed_docs:
-                # Use same folder structure but different prefix
-                relative_path = blob_path.replace(self.backfill_prefix, '')
-                output_path = f"{self.reprocessed_prefix}{relative_path}"
-                
-                gcs_path = self.gcs_client.write_jsonl(output_path, processed_docs)
-                logger.info(f"☁️ Uploaded {len(processed_docs)} reprocessed docs → {gcs_path}")
+            if processed_docs:
+                output_path = self.file_client.write_jsonl(file_path, processed_docs)
+                logger.info(f"💾 Wrote {len(processed_docs)} reprocessed docs → {output_path}")
             
             return {
                 "file": filename,
@@ -361,27 +382,24 @@ class ReprocessorOrchestrator:
                 "error": str(e),
             }
     
-    def run(self, start_date: datetime, end_date: datetime) -> Dict:
-        """Run the reprocessor for a date range."""
-        logger.info(f"🚀 Starting reprocessor from {start_date.date()} to {end_date.date()}")
+    def run(self, months: Optional[List[str]] = None) -> Dict:
+        """Run the reprocessor for specified months."""
+        logger.info(f"🚀 Starting reprocessor")
         logger.info(f"📋 Configuration:")
-        logger.info(f"   ├─ GCS Bucket: {self.gcs_client.bucket_name}")
-        logger.info(f"   ├─ Backfill prefix: {self.backfill_prefix}")
-        logger.info(f"   ├─ Reprocessed prefix: {self.reprocessed_prefix}")
+        logger.info(f"   ├─ Input directory: {self.file_client.input_dir}")
+        logger.info(f"   ├─ Output directory: {self.file_client.output_dir}")
         logger.info(f"   ├─ Batch size: {self.batch_size}")
-        logger.info(f"   ├─ Max workers: {self.max_workers}")
-        logger.info(f"   └─ Dry run: {self.dry_run}")
+        logger.info(f"   ├─ File workers: {self.max_workers}")
+        logger.info(f"   └─ Doc workers: {self.processor.doc_workers}")
         
         start_time = time.time()
         
         # List backfill files
         logger.info("📂 Listing backfill files...")
-        files = self.gcs_client.list_backfill_files(
-            self.backfill_prefix, start_date, end_date
-        )
+        files = self.file_client.list_backfill_files(months=months)
         
         if not files:
-            logger.warning("⚠️ No backfill files found for the specified date range")
+            logger.warning("No files found to process")
             return self.stats
         
         logger.info(f"Found {len(files)} backfill files to reprocess")
@@ -397,8 +415,7 @@ class ReprocessorOrchestrator:
                     self.stats['files_processed'] += 1
                     self.stats['documents_processed'] += result['documents']
                     self.stats['documents_with_companies'] += result['with_companies']
-                    if not self.dry_run:
-                        self.stats['files_uploaded'] += 1
+                    self.stats['files_written'] += 1
                 else:
                     self.stats['errors'] += 1
                 
@@ -415,7 +432,7 @@ class ReprocessorOrchestrator:
         logger.info(f"   ├─ Files processed: {self.stats['files_processed']:,}")
         logger.info(f"   ├─ Documents processed: {self.stats['documents_processed']:,}")
         logger.info(f"   ├─ Documents with company mentions: {self.stats['documents_with_companies']:,}")
-        logger.info(f"   ├─ Files uploaded: {self.stats['files_uploaded']:,}")
+        logger.info(f"   ├─ Files written: {self.stats['files_written']:,}")
         logger.info(f"   └─ Errors: {self.stats['errors']}")
         
         return self.stats
@@ -428,27 +445,23 @@ class ReprocessorOrchestrator:
 def main():
     parser = argparse.ArgumentParser(description="Reprocess backfilled data with gold pipeline")
     parser.add_argument(
-        "--start-date",
+        "--months",
         type=str,
-        help="Start date (ISO format: YYYY-MM-DD)",
+        nargs='+',
+        help="Specific month folders to process (e.g., 01 02 03)",
         default=None
     )
     parser.add_argument(
-        "--end-date",
+        "--input-dir",
         type=str,
-        help="End date (ISO format: YYYY-MM-DD)",
-        default=None
+        help="Input directory with backfilled data",
+        default=INPUT_DIR
     )
     parser.add_argument(
-        "--days-back",
-        type=int,
-        help="Number of days to reprocess (default: 30)",
-        default=30
-    )
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Process without uploading (for testing)"
+        "--output-dir",
+        type=str,
+        help="Output directory for reprocessed data",
+        default=OUTPUT_DIR
     )
     parser.add_argument(
         "--batch-size",
@@ -458,16 +471,6 @@ def main():
     )
     
     args = parser.parse_args()
-    
-    # Parse dates
-    end_date = datetime.now(timezone.utc)
-    if args.end_date:
-        end_date = datetime.fromisoformat(args.end_date).replace(tzinfo=timezone.utc)
-    
-    if args.start_date:
-        start_date = datetime.fromisoformat(args.start_date).replace(tzinfo=timezone.utc)
-    else:
-        start_date = end_date - timedelta(days=args.days_back)
     
     # Find companies file
     companies_file = COMPANIES_FILE
@@ -480,20 +483,23 @@ def main():
             logger.error(f"Companies file not found: {companies_file}")
             sys.exit(1)
     
+    logger.info(f"Using companies file: {companies_file}")
+    logger.info(f"Content extractor model: {CONTENT_EXTRACTOR_MODEL}")
+    logger.info(f"Content extraction batch size: {CONTENT_EXTRACTOR_BATCH_SIZE}")
+    
     # Run reprocessor
     orchestrator = ReprocessorOrchestrator(
-        gcs_bucket=GCS_BUCKET_NAME,
-        backfill_prefix=GCS_BACKFILL_PREFIX,
-        reprocessed_prefix=GCS_REPROCESSED_PREFIX,
+        input_dir=args.input_dir,
+        output_dir=args.output_dir,
         companies_file=companies_file,
         tagger_model=COMPANY_TAGGER_MODEL,
         tagger_threshold=COMPANY_TAGGER_THRESHOLD,
         batch_size=args.batch_size,
         max_workers=MAX_WORKERS,
-        dry_run=args.dry_run,
+        doc_workers=DOC_WORKERS,
     )
     
-    stats = orchestrator.run(start_date, end_date)
+    stats = orchestrator.run(months=args.months)
     
     print("\n" + "=" * 60)
     print("REPROCESSING COMPLETE")
