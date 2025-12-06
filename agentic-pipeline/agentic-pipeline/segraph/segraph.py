@@ -90,13 +90,6 @@ def execute_tool_calls(msg: AIMessage, tool_map):
 
 #Decision logic (To subdivide or to start solving)
 def decider(state:AgentState,model,depth,max_depth):
-    if depth>=max_depth:
-        return {'decision':"no"}
-    #To minimize 1 prompt... If we have a lot of tokens remove the else
-    else:
-        return {"decision":"yes"}
-    
-    '''
     prompt = f"""
             You are a skilled financial research assistant. Your task is to determine whether the following question should be subdivided into smaller, more specific sub-questions to enable a thorough financial analysis or response.
 
@@ -110,7 +103,7 @@ def decider(state:AgentState,model,depth,max_depth):
         return {'decision':"yes"}
     else:
         return {'decision':"no"}
-    '''
+    
 
 async def subdivider(state:AgentState,model,depth,max_depth,max_breadth,nodes,edges,answers,color_map,colors,max_tokens,min_tokens,subdivide_tokens):
     prompt =f"""
@@ -198,21 +191,13 @@ def accumulator(state:AgentState,model,curr_tokens,depth,tool_map):
         - Summarize only what is essential; remove repetition and generic statements.
         - Output only the final answer. No disclaimers, headings, lists, or meta-comments.
         -Eliminate any disclaimers, warnings, or advice about what cannot be provided.
-
-
     """
+
     if depth>=1:
         prompt += "Do not give a heading or define the topic."
-    print("STARTING ACCUMULATOR")
-    response1 = model.invoke(tool_call_prompt,max_tokens=curr_tokens)
-    print("DONE WITH ACCUMULATOR RESPONSE IS",response1)
-    print("LLM decided to call:", [tc['name'] for tc in response1.tool_calls])
+    response1 = model.invoke(tool_call_prompt,max_tokens=curr_tokens)    
     tool_results = execute_tool_calls(response1,tool_map)
-    print("TOOL RESULTS",tool_results)
-    
     response = model.invoke([prompt,response1,*tool_results])
-      
-    print("CURRENT RESPONSE ",response.content)
     return {
     'research': state.get('research', ''),
     'decision': state.get('decision', ''),   # so manager/accumulator flow is stable
