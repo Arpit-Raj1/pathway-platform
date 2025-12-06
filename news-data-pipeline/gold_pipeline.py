@@ -24,6 +24,7 @@ from pathway.xpacks.llm.vector_store import VectorStoreServer
 from pathway.xpacks.llm import embedders
 from company_tagger import CompanyTagger, create_qdrant_filter_payload
 from content_extractor import extract_key_content, batch_extract_content
+from historical_data_loader import HistoricalDataLoader, convert_to_pathway_document
 
 logging.basicConfig(
     level=logging.INFO,
@@ -76,12 +77,13 @@ rdkafka_settings = {
 }
 
 ENRICHED_TOPIC = os.environ.get('ENRICHED_GDELT_TOPIC', config['kafka']['enriched_topic'])
+GOLD_OUTPUT_TOPIC = os.environ.get('GOLD_OUTPUT_TOPIC', config['kafka']['gold_topic'])
 
 # Pathway Vector Store settings
 VECTOR_STORE_HOST = os.environ.get('VECTOR_STORE_HOST', config.get('pathway', {}).get('host', '0.0.0.0'))
 VECTOR_STORE_PORT = int(os.environ.get('VECTOR_STORE_PORT', config.get('pathway', {}).get('port', 8765)))
 EMBEDDING_MODEL = os.environ.get('EMBEDDING_MODEL', config.get('pathway', {}).get('embedding_model', 'sentence-transformers/all-MiniLM-L6-v2'))
-# Use separate directory for vector store persistence (NOT the scrape cache!)
+# Use separate directory for vector store persistence (NOT the scrape cache!) 
 VECTOR_STORE_CACHE_DIR = os.environ.get('VECTOR_STORE_CACHE_DIR', config.get('pathway', {}).get('vector_store_cache_dir', './vector_cache'))
 
 # GCS persistence settings for long-term storage (3 months retention)
@@ -119,11 +121,20 @@ CONTENT_EXTRACTOR_BATCH_SIZE = int(os.environ.get('CONTENT_EXTRACTOR_BATCH_SIZE'
 # Use semantic similarity extraction (faster) vs QA extraction (more accurate)
 USE_SEMANTIC_EXTRACTION = os.environ.get('USE_SEMANTIC_EXTRACTION', 'false').lower() == 'true'
 
+# Historical data loading settings
+HISTORICAL_DATA_ENABLED = os.environ.get('HISTORICAL_DATA_ENABLED', config.get('historical_data', {}).get('enabled', 'true')).lower() == 'true'
+HISTORICAL_DATA_GDRIVE_URL = os.environ.get('HISTORICAL_DATA_GDRIVE_URL', config.get('historical_data', {}).get('gdrive_url', ''))
+HISTORICAL_DATA_DOWNLOAD_DIR = os.environ.get('HISTORICAL_DATA_DOWNLOAD_DIR', config.get('historical_data', {}).get('download_dir', './historical_data'))
+HISTORICAL_DATA_FORCE_REDOWNLOAD = os.environ.get('HISTORICAL_DATA_FORCE_REDOWNLOAD', 'false').lower() == 'true'
+HISTORICAL_DATA_MONTHS = os.environ.get('HISTORICAL_DATA_MONTHS', '').split(',') if os.environ.get('HISTORICAL_DATA_MONTHS') else config.get('historical_data', {}).get('months', [])
+HISTORICAL_DATA_MAX_FILES = int(os.environ.get('HISTORICAL_DATA_MAX_FILES', config.get('historical_data', {}).get('max_files', 0)))
+
 logger.info("=" * 60)
 logger.info("GOLD PIPELINE (PATHWAY VECTOR STORE) STARTING")
 logger.info("=" * 60)
 logger.info(f"  Kafka: {rdkafka_settings['bootstrap.servers']}")
 logger.info(f"  Input topic: {ENRICHED_TOPIC}")
+logger.info(f"  Gold output topic: {GOLD_OUTPUT_TOPIC}")
 logger.info(f"  Vector Store: {VECTOR_STORE_HOST}:{VECTOR_STORE_PORT}")
 logger.info(f"  Embedding model: {EMBEDDING_MODEL}")
 logger.info(f"  Vector store cache: {VECTOR_STORE_CACHE_DIR}")
@@ -145,6 +156,12 @@ if GCS_ENABLED:
     logger.info(f"  GCS snapshot prefix: {GCS_SNAPSHOT_PREFIX}")
     logger.info(f"  GCS snapshot interval: {GCS_SNAPSHOT_INTERVAL_MS}ms")
     logger.info(f"  GCS retention: {GCS_RETENTION_DAYS} days")
+logger.info(f"  Historical data enabled: {HISTORICAL_DATA_ENABLED}")
+if HISTORICAL_DATA_ENABLED and HISTORICAL_DATA_GDRIVE_URL:
+    logger.info(f"  Historical data URL: {HISTORICAL_DATA_GDRIVE_URL[:50]}...")
+    logger.info(f"  Historical data dir: {HISTORICAL_DATA_DOWNLOAD_DIR}")
+    if HISTORICAL_DATA_MONTHS:
+        logger.info(f"  Historical data months: {HISTORICAL_DATA_MONTHS}")
 logger.info("=" * 60)
 
 
@@ -720,6 +737,67 @@ embedder = embedders.SentenceTransformerEmbedder(
 logger.info(f"Embedder initialized successfully")
 
 
+# ============================================
+# HISTORICAL DATA LOADING
+# ============================================
+
+historical_documents_data = []  # Will hold historical documents if enabled
+
+if HISTORICAL_DATA_ENABLED and HISTORICAL_DATA_GDRIVE_URL:
+    try:
+        logger.info("")
+        logger.info("=" * 60)
+        logger.info("LOADING HISTORICAL DATA")
+        logger.info("=" * 60)
+        
+        # Initialize loader
+        historical_loader = HistoricalDataLoader(
+            gdrive_url=HISTORICAL_DATA_GDRIVE_URL,
+            download_dir=HISTORICAL_DATA_DOWNLOAD_DIR,
+            force_redownload=HISTORICAL_DATA_FORCE_REDOWNLOAD,
+        )
+        
+        # Download and extract if needed
+        if historical_loader.prepare_data():
+            # Load documents
+            months = HISTORICAL_DATA_MONTHS if HISTORICAL_DATA_MONTHS else None
+            max_files = HISTORICAL_DATA_MAX_FILES if HISTORICAL_DATA_MAX_FILES > 0 else None
+            
+            raw_documents = historical_loader.load_all_documents(
+                months=months,
+                max_files=max_files,
+            )
+            
+            # Convert to Pathway format
+            logger.info("Converting historical documents to Pathway format...")
+            for doc in raw_documents:
+                converted = convert_to_pathway_document(doc)
+                historical_documents_data.append(converted)
+            
+            logger.info(f"✓ Loaded {len(historical_documents_data):,} historical documents")
+            
+            # Log statistics
+            with_companies = sum(
+                1 for doc in historical_documents_data
+                if doc['metadata'].get('has_company_mention', False)
+            )
+            logger.info(f"  Documents with company mentions: {with_companies:,}")
+            logger.info(f"  Documents without companies: {(len(historical_documents_data) - with_companies):,}")
+            
+        else:
+            logger.warning("Historical data preparation failed, continuing without historical data")
+            
+    except Exception as e:
+        logger.error(f"Failed to load historical data: {e}")
+        logger.warning("Continuing without historical data")
+        historical_documents_data = []
+else:
+    if not HISTORICAL_DATA_ENABLED:
+        logger.info("Historical data loading disabled")
+    else:
+        logger.warning("Historical data URL not configured, skipping historical data loading")
+
+
 class DocumentSchema(pw.Schema):
     """Schema for documents to be indexed in the vector store."""
     data: bytes
@@ -1100,6 +1178,7 @@ events_with_tags = events_with_extracted.select(
 logger.info("Batch company tagging pipeline configured")
 
 # Step 3: Transform events with extracted content and tags into documents for the vector store
+# Also output to Kafka gold topic for downstream consumption
 documents = events_with_tags.select(
     data=create_document_content(
         pw.this.event_id,
@@ -1125,6 +1204,51 @@ documents = events_with_tags.select(
         pw.this.company_tags_json,  # Pre-computed company tags from batch UDF
     )
 )
+
+# Write streaming documents to Kafka gold topic (before merging with historical data)
+# This ensures only fresh pipeline data goes to downstream consumers, not historical/backup data
+logger.info("Configuring Kafka output for gold-tier events...")
+pw.io.kafka.write(
+    documents.select(
+        pw.this.data
+    ),
+    rdkafka_settings={
+        "bootstrap.servers": rdkafka_settings["bootstrap.servers"],
+        "security.protocol": "plaintext",
+    },
+    topic=GOLD_OUTPUT_TOPIC,
+    format="json",
+)
+logger.info(f"✓ Kafka output configured for topic: {GOLD_OUTPUT_TOPIC}")
+
+# Merge historical documents with streaming documents if historical data is loaded
+if historical_documents_data:
+    logger.info("")
+    logger.info("=" * 60)
+    logger.info("MERGING HISTORICAL DATA WITH STREAMING PIPELINE")
+    logger.info("=" * 60)
+    logger.info(f"Historical documents to merge: {len(historical_documents_data):,}")
+    
+    # Convert historical documents to bytes format for DocumentSchema
+    historical_documents_bytes = [
+        {"data": json.dumps(doc).encode('utf-8')}
+        for doc in historical_documents_data
+    ]
+    
+    # Create static table from historical data
+    historical_table = pw.debug.table_from_rows(
+        schema=DocumentSchema,
+        rows=historical_documents_bytes,
+    )
+    
+    # Concatenate historical and streaming documents
+    # Note: Kafka output already written above, so historical data won't be sent to Kafka
+    documents = pw.Table.concat(historical_table, documents)
+    
+    logger.info(f"✓ Merged historical and streaming documents")
+    logger.info("=" * 60)
+else:
+    logger.info("No historical data to merge, using streaming documents only")
 
 # Create Pathway VectorStoreServer
 vector_server = VectorStoreServer(
