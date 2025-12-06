@@ -22,4 +22,5 @@ __pycache__
 .idea
 
 # Ignore testing scripts (unless you want them in the VM)
+test_run.py
 readme.Md

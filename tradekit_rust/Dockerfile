@@ -1,23 +1,42 @@
-FROM python:3.11
+# STAGE 1: Builder
+FROM python:3.11-slim as builder
 
-RUN apt-get update && \
-    apt-get install -y python3 python3-pip qemu-kvm libvirt-daemon-system && \
-    apt-get clean && rm -rf /var/lib/apt/lists/*
+# Install compilers
+RUN apt-get update && apt-get install -y curl build-essential pkg-config libssl-dev
 
+# Install Open-RC
+RUN apt-get update && apt-get install -y openrc net-tools
 
+# Install Rust
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+ENV PATH="/root/.cargo/bin:${PATH}"
 
-
-COPY requirements.txt ./
-RUN pip install -r requirements.txt
-
+WORKDIR /app
 COPY . .
 
-EXPOSE 6767
+RUN pip install maturin && maturin build --release
 
-WORKDIR . 
+# STAGE 2: RootFS
+FROM python:3.11-slim
 
-RUN chmod +x firecracker
-RUN chmod 777 firecracker
-RUN mkdir -p /tmp/sockets
+WORKDIR /code
 
-CMD ["python", "main.py"]
+ENV DATA_PATH="/code/historical_data"
+
+COPY --from=builder /app/target/wheels/*.whl /tmp/
+RUN pip install /tmp/*.whl && rm /tmp/*.whl
+RUN pip install numpy pandas scikit-learn
+
+COPY historical_data /code/historical_data
+
+# 5. PREPARE THE EXECUTABLE
+COPY agent.py /bin/agent.py
+
+RUN echo "root:root" | chpasswd
+RUN echo '#!/bin/sh' > /sbin/myinit && \
+    echo 'mount -t proc proc /proc' >> /sbin/myinit && \
+    echo 'mount -t sysfs sys /sys' >> /sbin/myinit && \
+    echo 'python3 /bin/agent.py' >> /sbin/myinit && \
+    chmod +x /sbin/myinit
+
+ENTRYPOINT ["/sbin/myinit"]
