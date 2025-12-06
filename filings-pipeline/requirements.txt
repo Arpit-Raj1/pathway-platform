@@ -1,0 +1,5 @@
+pathway
+openai
+pdf2image
+unstructured
+pathway[xpack-llm-docs]

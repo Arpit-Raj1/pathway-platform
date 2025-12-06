@@ -15,3 +15,6 @@ torch>=2.0.0
 
 # Required by pathway.xpacks.llm parsers
 pdf2image>=1.16.0
+
+# GCS persistence for long-term vector storage (3 months retention)
+google-cloud-storage>=2.14.0

@@ -1,4 +1,4 @@
 kafka:
   processed_stock_topic: "processed_stock_data"
   enriched_stock_topic: "enriched_stock_data"
-  signals_stock_topic: "signals_stock_data"
+  indicators_stock_topic: "indicators_stock_data"

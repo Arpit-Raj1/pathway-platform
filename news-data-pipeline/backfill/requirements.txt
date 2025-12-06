@@ -1,0 +1,16 @@
+# Requirements for GDELT Backfill Runner
+# Designed for Google Cloud Run
+
+# GCS storage
+google-cloud-storage>=2.14.0
+
+# HTTP server for Cloud Run
+flask>=2.3.0
+gunicorn>=21.0.0
+
+# HTTP requests for GDELT API
+requests>=2.31.0
+
+# Core utilities
+python-dotenv>=1.0.0
+

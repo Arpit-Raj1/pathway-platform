@@ -20,6 +20,9 @@ services:
             KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
             KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
             KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+            # 90-day retention for backup replay capability (3 months of GDELT data)
+            KAFKA_LOG_RETENTION_MS: '7776000000'
+            KAFKA_LOG_RETENTION_BYTES: '-1'
             CLUSTER_ID: 'MkU3OEVBNTcwNTJENDM2Qk'
         networks:
             - gdelt-network
@@ -42,10 +45,13 @@ services:
         depends_on:
             kafka:
                 condition: service_healthy
+        ports:
+            - '8010:8010'  # Prometheus metrics
         environment:
             KAFKA_BROKER: kafka:9092
             RAW_GDELT_TOPIC: raw_gdelt_events
             GDELT_POLL_INTERVAL: 900 # 15 minutes
+            FETCHER_PROMETHEUS_METRICS_PORT: 8010
         command: python gdelt_fetcher.py
         networks:
             - gdelt-network
@@ -62,12 +68,15 @@ services:
         depends_on:
             kafka:
                 condition: service_healthy
+        ports:
+            - '8011:8011'  # Prometheus metrics
         environment:
             KAFKA_BROKER: kafka:9092
             RAW_GDELT_TOPIC: raw_gdelt_events
             PROCESSED_GDELT_TOPIC: processed_gdelt_events
             KAFKA_GROUP_ID: gdelt-bronze-group
             OUTPUT_FILE: /data/processed_events.jsonl
+            BRONZE_PROMETHEUS_METRICS_PORT: 8011
         command: python bronze_pipeline.py
         volumes:
             - ./data:/data
@@ -89,6 +98,8 @@ services:
                 condition: service_healthy
             bronze-pipeline:
                 condition: service_started
+        ports:
+            - '8012:8012'  # Prometheus metrics
         environment:
             KAFKA_BROKER: kafka:9092
             PROCESSED_GDELT_TOPIC: processed_gdelt_events
@@ -105,6 +116,7 @@ services:
             SCRAPE_BATCH_SIZE: '10'
             FROM_BRONZE_FILE: /data/FROM_BRONZE.jsonl
             TO_GOLD_FILE: /data/TO_GOLD.jsonl
+            SILVER_PROMETHEUS_METRICS_PORT: 8012
         command: python silver_pipeline.py
         volumes:
             - ./data:/data
@@ -130,6 +142,7 @@ services:
                 condition: service_started
         ports:
             - '8765:8765'
+            - '8013:8013'  # Prometheus metrics
         environment:
             KAFKA_BROKER: kafka:9092
             ENRICHED_GDELT_TOPIC: enriched_gdelt_events
@@ -141,6 +154,20 @@ services:
             # Do NOT use /data/cache as that contains scrape cache files  
             VECTOR_STORE_CACHE_DIR: /data/vector_cache
             BATCH_FLUSH_INTERVAL_MS: '5000'
+            GOLD_PROMETHEUS_METRICS_PORT: 8013
+            # Environment: 'dev' for local file storage, 'prod' for GCS
+            ENVIRONMENT: '${ENVIRONMENT:-dev}'
+            # Local persistence settings (used when ENVIRONMENT=dev)
+            LOCAL_SNAPSHOT_DIR: /data/snapshots
+            LOCAL_VECTOR_DIR: /data/vectors
+            # GCS persistence settings (used when ENVIRONMENT=prod)
+            GCS_ENABLED: '${GCS_ENABLED:-false}'
+            GCS_BUCKET_NAME: '${GCS_BUCKET_NAME:-}'
+            GCS_VECTOR_PREFIX: '${GCS_VECTOR_PREFIX:-pathway-vectors/}'
+            GCS_SNAPSHOT_PREFIX: '${GCS_SNAPSHOT_PREFIX:-snapshots/}'
+            GCS_CREDENTIALS: '${GCS_CREDENTIALS:-}'  # Base64-encoded service account JSON
+            GCS_SNAPSHOT_INTERVAL_MS: '${GCS_SNAPSHOT_INTERVAL_MS:-3600000}'  # 1 hour default
+            GCS_RETENTION_DAYS: '${GCS_RETENTION_DAYS:-90}'  # 3 months default
         command: python pathway_vector_pipeline.py
         volumes:
             - ./data:/data
