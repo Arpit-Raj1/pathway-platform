@@ -87,7 +87,7 @@ EMBEDDING_MODEL = os.environ.get('EMBEDDING_MODEL', config.get('pathway', {}).ge
 VECTOR_STORE_CACHE_DIR = os.environ.get('VECTOR_STORE_CACHE_DIR', config.get('pathway', {}).get('vector_store_cache_dir', './vector_cache'))
 
 # GCS persistence settings for long-term storage (3 months retention)
-GCS_ENABLED = os.environ.get('GCS_ENABLED', config.get('gcs', {}).get('enabled', 'false')).lower() == 'true'
+GCS_ENABLED = str(os.environ.get('GCS_ENABLED', config.get('gcs', {}).get('enabled', 'false'))).lower() == 'true'
 GCS_BUCKET_NAME = os.environ.get('GCS_BUCKET_NAME', config.get('gcs', {}).get('bucket_name', ''))
 GCS_VECTOR_PREFIX = os.environ.get('GCS_VECTOR_PREFIX', config.get('gcs', {}).get('vector_prefix', 'pathway-vectors/'))
 GCS_SNAPSHOT_PREFIX = os.environ.get('GCS_SNAPSHOT_PREFIX', config.get('gcs', {}).get('snapshot_prefix', 'snapshots/'))
@@ -122,12 +122,17 @@ CONTENT_EXTRACTOR_BATCH_SIZE = int(os.environ.get('CONTENT_EXTRACTOR_BATCH_SIZE'
 USE_SEMANTIC_EXTRACTION = os.environ.get('USE_SEMANTIC_EXTRACTION', 'false').lower() == 'true'
 
 # Historical data loading settings
-HISTORICAL_DATA_ENABLED = os.environ.get('HISTORICAL_DATA_ENABLED', config.get('historical_data', {}).get('enabled', 'true')).lower() == 'true'
+HISTORICAL_DATA_ENABLED = str(os.environ.get('HISTORICAL_DATA_ENABLED', config.get('historical_data', {}).get('enabled', 'true'))).lower() == 'true'
 HISTORICAL_DATA_GDRIVE_URL = os.environ.get('HISTORICAL_DATA_GDRIVE_URL', config.get('historical_data', {}).get('gdrive_url', ''))
 HISTORICAL_DATA_DOWNLOAD_DIR = os.environ.get('HISTORICAL_DATA_DOWNLOAD_DIR', config.get('historical_data', {}).get('download_dir', './historical_data'))
 HISTORICAL_DATA_FORCE_REDOWNLOAD = os.environ.get('HISTORICAL_DATA_FORCE_REDOWNLOAD', 'false').lower() == 'true'
 HISTORICAL_DATA_MONTHS = os.environ.get('HISTORICAL_DATA_MONTHS', '').split(',') if os.environ.get('HISTORICAL_DATA_MONTHS') else config.get('historical_data', {}).get('months', [])
 HISTORICAL_DATA_MAX_FILES = int(os.environ.get('HISTORICAL_DATA_MAX_FILES', config.get('historical_data', {}).get('max_files', 0)))
+# Number of days of historical data to load (0 = load all data, 5 = last 5 days, etc.)
+HISTORICAL_DATA_DAYS = int(os.environ.get('HISTORICAL_DATA_DAYS', config.get('historical_data', {}).get('days', 0)))
+# Filter to only load documents with company mentions (reduces dataset size significantly)
+# HISTORICAL_DATA_COMPANY_ONLY = str(os.environ.get('HISTORICAL_DATA_COMPANY_ONLY', config.get('historical_data', {}).get('company_only', 'true'))).lower() == 'true'
+HISTORICAL_DATA_COMPANY_ONLY=True
 
 logger.info("=" * 60)
 logger.info("GOLD PIPELINE (PATHWAY VECTOR STORE) STARTING")
@@ -162,6 +167,10 @@ if HISTORICAL_DATA_ENABLED and HISTORICAL_DATA_GDRIVE_URL:
     logger.info(f"  Historical data dir: {HISTORICAL_DATA_DOWNLOAD_DIR}")
     if HISTORICAL_DATA_MONTHS:
         logger.info(f"  Historical data months: {HISTORICAL_DATA_MONTHS}")
+    if HISTORICAL_DATA_DAYS > 0:
+        logger.info(f"  Historical data days: {HISTORICAL_DATA_DAYS}")
+    if HISTORICAL_DATA_COMPANY_ONLY:
+        logger.info(f"  Historical data filter: COMPANY MENTIONS ONLY")
 logger.info("=" * 60)
 
 
@@ -723,8 +732,6 @@ logger.info(f"Loading company tagger from: {COMPANIES_FILE}")
 company_tagger = CompanyTagger(
     companies_file=COMPANIES_FILE,
     embedding_model=COMPANY_TAGGER_MODEL,
-    semantic_threshold=COMPANY_TAGGER_THRESHOLD,
-    semantic_top_k=COMPANY_TAGGER_TOP_K,
 )
 logger.info(f"Company tagger loaded successfully")
 
@@ -758,31 +765,66 @@ if HISTORICAL_DATA_ENABLED and HISTORICAL_DATA_GDRIVE_URL:
         )
         
         # Download and extract if needed
+        logger.info("Step 1: Preparing historical data (download + extract)...")
         if historical_loader.prepare_data():
+            logger.info("✓ Historical data preparation completed")
+            logger.info("")
+            
             # Load documents
+            logger.info("Step 2: Loading historical documents from disk...")
             months = HISTORICAL_DATA_MONTHS if HISTORICAL_DATA_MONTHS else None
             max_files = HISTORICAL_DATA_MAX_FILES if HISTORICAL_DATA_MAX_FILES > 0 else None
+            days = HISTORICAL_DATA_DAYS if HISTORICAL_DATA_DAYS > 0 else None
             
             raw_documents = historical_loader.load_all_documents(
                 months=months,
                 max_files=max_files,
+                days=days,
             )
+            logger.info(f"✓ Loaded {len(raw_documents):,} raw documents from JSONL files")
+            logger.info("")
             
             # Convert to Pathway format
-            logger.info("Converting historical documents to Pathway format...")
-            for doc in raw_documents:
+            logger.info("Step 3: Converting to Pathway vector store format...")
+            conversion_start = datetime.now()
+            for idx, doc in enumerate(raw_documents, 1):
                 converted = convert_to_pathway_document(doc)
                 historical_documents_data.append(converted)
+                
+                # Progress logging for large datasets
+                if idx % 10000 == 0:
+                    logger.info(f"  Converted {idx:,}/{len(raw_documents):,} documents...")
             
-            logger.info(f"✓ Loaded {len(historical_documents_data):,} historical documents")
+            conversion_time = (datetime.now() - conversion_start).total_seconds()
+            logger.info(f"✓ Conversion completed in {conversion_time:.2f}s ({len(historical_documents_data):,} documents)")
+            logger.info("")
+            
+            # Filter to company-only documents if enabled
+            if HISTORICAL_DATA_COMPANY_ONLY:
+                logger.info("Step 4: Filtering to company-mention documents only...")
+                original_count = len(historical_documents_data)
+                historical_documents_data = [
+                    doc for doc in historical_documents_data
+                    if doc['metadata'].get('has_company_mention', False)
+                ]
+                filtered_count = len(historical_documents_data)
+                logger.info(f"✓ Filtered from {original_count:,} to {filtered_count:,} documents ({100*filtered_count/original_count:.1f}% retained)")
+                logger.info("")
             
             # Log statistics
+            logger.info("Historical Data Statistics:")
             with_companies = sum(
                 1 for doc in historical_documents_data
                 if doc['metadata'].get('has_company_mention', False)
             )
-            logger.info(f"  Documents with company mentions: {with_companies:,}")
-            logger.info(f"  Documents without companies: {(len(historical_documents_data) - with_companies):,}")
+            logger.info(f"  Total documents: {len(historical_documents_data):,}")
+            logger.info(f"  With company mentions: {with_companies:,} ({100*with_companies/len(historical_documents_data):.1f}%)")
+            logger.info(f"  Without companies: {(len(historical_documents_data) - with_companies):,}")
+            if HISTORICAL_DATA_COMPANY_ONLY:
+                logger.info(f"  Filter mode: COMPANY MENTIONS ONLY")
+            logger.info("")
+            logger.info("✓ Historical data ready for vector store integration")
+            logger.info("=" * 60)
             
         else:
             logger.warning("Historical data preparation failed, continuing without historical data")
@@ -1212,11 +1254,8 @@ pw.io.kafka.write(
     documents.select(
         pw.this.data
     ),
-    rdkafka_settings={
-        "bootstrap.servers": rdkafka_settings["bootstrap.servers"],
-        "security.protocol": "plaintext",
-    },
-    topic=GOLD_OUTPUT_TOPIC,
+    rdkafka_settings,
+    topic_name=GOLD_OUTPUT_TOPIC,
     format="json",
 )
 logger.info(f"✓ Kafka output configured for topic: {GOLD_OUTPUT_TOPIC}")
@@ -1230,22 +1269,38 @@ if historical_documents_data:
     logger.info(f"Historical documents to merge: {len(historical_documents_data):,}")
     
     # Convert historical documents to bytes format for DocumentSchema
+    logger.info("Serializing historical documents to bytes format...")
+    serialization_start = datetime.now()
     historical_documents_bytes = [
-        {"data": json.dumps(doc).encode('utf-8')}
+        (json.dumps(doc).encode('utf-8'),)
         for doc in historical_documents_data
     ]
+    serialization_time = (datetime.now() - serialization_start).total_seconds()
+    logger.info(f"✓ Serialization completed in {serialization_time:.2f}s")
     
     # Create static table from historical data
+    logger.info("Creating Pathway static table from historical data...")
+    table_start = datetime.now()
     historical_table = pw.debug.table_from_rows(
         schema=DocumentSchema,
         rows=historical_documents_bytes,
     )
+    table_time = (datetime.now() - table_start).total_seconds()
+    logger.info(f"✓ Static table created in {table_time:.2f}s")
     
     # Concatenate historical and streaming documents
     # Note: Kafka output already written above, so historical data won't be sent to Kafka
+    logger.info("Concatenating historical table with streaming documents...")
+    # Assert that historical (static) and streaming (dynamic) tables have disjoint universes
+    # This is safe because historical data is from static files and streaming is from Kafka
+    documents = documents.promise_universes_are_disjoint(historical_table)
     documents = pw.Table.concat(historical_table, documents)
     
-    logger.info(f"✓ Merged historical and streaming documents")
+    logger.info("")
+    logger.info("✓ HISTORICAL DATA SUCCESSFULLY INTEGRATED INTO VECTOR STORE")
+    logger.info(f"  Historical documents: {len(historical_documents_data):,}")
+    logger.info(f"  Vector store will serve both historical + real-time data")
+    logger.info("  Kafka topic (NEWS-GOLD-TIER) receives streaming data only")
     logger.info("=" * 60)
 else:
     logger.info("No historical data to merge, using streaming documents only")

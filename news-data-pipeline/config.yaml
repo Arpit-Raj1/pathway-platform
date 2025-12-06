@@ -88,3 +88,11 @@ historical_data:
   months: []
   # Maximum files to load (for testing, 0 = no limit)
   max_files: 0
+  # Number of recent days to load (0 = all data, 5 = last 5 days, etc.)
+  # This significantly reduces startup time for large datasets
+  # Takes precedence over months filter if both are specified
+  days: 0
+  # Filter to only include documents with company mentions (true/false)
+  # Dramatically reduces dataset size - only ~0.1% of documents have company mentions
+  # Combines with days filter: e.g., days=5 + company_only=true = last 5 days with companies
+  company_only: false

@@ -28,7 +28,7 @@ import zipfile
 import gdown
 from pathlib import Path
 from typing import List, Dict, Optional
-from datetime import datetime
+from datetime import datetime, timedelta
 
 logger = logging.getLogger(__name__)
 
@@ -151,12 +151,13 @@ class HistoricalDataLoader:
             logger.error(f"Failed to extract historical data: {e}")
             raise
     
-    def list_data_files(self, months: Optional[List[str]] = None) -> List[Path]:
+    def list_data_files(self, months: Optional[List[str]] = None, days: Optional[int] = None) -> List[Path]:
         """
         List all historical data files.
         
         Args:
             months: Optional list of month directories to include (e.g., ["11", "12"])
+            days: Optional number of days to include (counts backward from most recent file)
         
         Returns:
             List of Path objects for all JSONL files
@@ -178,8 +179,62 @@ class HistoricalDataLoader:
             jsonl_files = sorted(month_dir.rglob("*.jsonl"))
             files.extend(jsonl_files)
         
+        # Filter by days if specified
+        if days is not None and days > 0:
+            files = self._filter_files_by_days(files, days)
+        
         logger.info(f"Found {len(files):,} historical data files")
         return files
+    
+    def _filter_files_by_days(self, files: List[Path], days: int) -> List[Path]:
+        """
+        Filter files to include only the last N days of data.
+        
+        Files are named like: gdelt_20251101000000_50.jsonl
+        Extract date from filename and filter.
+        
+        Args:
+            files: List of JSONL file paths
+            days: Number of days to include (from most recent)
+        
+        Returns:
+            Filtered list of files
+        """
+        if not files:
+            return files
+        
+        # Extract dates from filenames
+        file_dates = []
+        for file_path in files:
+            try:
+                # Extract timestamp from filename: gdelt_YYYYMMDDHHMMSS_*.jsonl
+                filename = file_path.stem
+                if filename.startswith('gdelt_'):
+                    timestamp_str = filename.split('_')[1][:8]  # Get YYYYMMDD
+                    file_date = datetime.strptime(timestamp_str, '%Y%m%d').date()
+                    file_dates.append((file_path, file_date))
+            except Exception as e:
+                logger.warning(f"Could not parse date from filename {file_path.name}: {e}")
+                continue
+        
+        if not file_dates:
+            logger.warning("No files with parseable dates found")
+            return files
+        
+        # Find the most recent date
+        most_recent_date = max(date for _, date in file_dates)
+        cutoff_date = most_recent_date - timedelta(days=days - 1)
+        
+        # Filter files within the date range
+        filtered_files = [
+            file_path for file_path, file_date in file_dates
+            if file_date >= cutoff_date
+        ]
+        
+        logger.info(f"Filtered to last {days} days: {cutoff_date} to {most_recent_date}")
+        logger.info(f"Reduced from {len(files):,} to {len(filtered_files):,} files")
+        
+        return sorted(filtered_files)
     
     def load_documents_from_file(self, file_path: Path) -> List[Dict]:
         """
@@ -208,6 +263,7 @@ class HistoricalDataLoader:
         self,
         months: Optional[List[str]] = None,
         max_files: Optional[int] = None,
+        days: Optional[int] = None,
     ) -> List[Dict]:
         """
         Load all historical documents.
@@ -215,6 +271,7 @@ class HistoricalDataLoader:
         Args:
             months: Optional list of month directories to include
             max_files: Optional limit on number of files to load (for testing)
+            days: Optional number of days to include (from most recent)
         
         Returns:
             List of all document dictionaries
@@ -223,7 +280,10 @@ class HistoricalDataLoader:
         logger.info("LOADING HISTORICAL DOCUMENTS")
         logger.info("=" * 60)
         
-        files = self.list_data_files(months=months)
+        if days is not None and days > 0:
+            logger.info(f"Loading last {days} days of historical data")
+        
+        files = self.list_data_files(months=months, days=days)
         
         if max_files:
             files = files[:max_files]

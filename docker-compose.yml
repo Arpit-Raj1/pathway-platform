@@ -74,8 +74,8 @@ services:
       KAFKA_PROCESS_ROLES: 'broker,controller'
       KAFKA_CONTROLLER_QUORUM_VOTERS: '1@kafka:9093'
       KAFKA_LISTENERS: 'PLAINTEXT://kafka:9092,CONTROLLER://kafka:9093,PLAINTEXT_HOST://0.0.0.0:29092'
-      KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://10.77.149.66:9092,PLAINTEXT_HOST://localhost:29092'
-      # KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092' #Uncomment for using kafka host in docker network
+      # KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://10.77.149.66:9092,PLAINTEXT_HOST://localhost:29092'
+      KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092' #Uncomment for using kafka host in docker network
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT'
       KAFKA_INTER_BROKER_LISTENER_NAME: 'PLAINTEXT'
       KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER'
@@ -427,6 +427,7 @@ services:
     environment:
       KAFKA_BROKER: kafka:9092
       ENRICHED_GDELT_TOPIC: enriched_gdelt_events
+      GOLD_OUTPUT_TOPIC: NEWS-GOLD-TIER
       KAFKA_GROUP_ID: gdelt-gold-group
       VECTOR_STORE_HOST: 0.0.0.0
       VECTOR_STORE_PORT: 8765
@@ -436,7 +437,21 @@ services:
       VECTOR_STORE_CACHE_DIR: /data/vector_cache
       BATCH_FLUSH_INTERVAL_MS: '5000'
       GOLD_PROMETHEUS_METRICS_PORT: 8013
-    command: python pathway_vector_pipeline.py
+      # Historical data settings
+      HISTORICAL_DATA_ENABLED: ${HISTORICAL_DATA_ENABLED:-true}
+      HISTORICAL_DATA_GDRIVE_URL: ${HISTORICAL_DATA_GDRIVE_URL}
+      HISTORICAL_DATA_DOWNLOAD_DIR: /data/historical_data
+      HISTORICAL_DATA_FORCE_REDOWNLOAD: ${HISTORICAL_DATA_FORCE_REDOWNLOAD:-false}
+      HISTORICAL_DATA_MONTHS: ${HISTORICAL_DATA_MONTHS}
+      HISTORICAL_DATA_MAX_FILES: ${HISTORICAL_DATA_MAX_FILES:-0}
+      HISTORICAL_DATA_DAYS: ${HISTORICAL_DATA_DAYS:-0}  # Number of recent days to load (0=all data, 5=last 5 days)
+      HISTORICAL_DATA_COMPANY_ONLY: ${HISTORICAL_DATA_COMPANY_ONLY:-false}  # Filter to company mentions only
+      # Environment mode (dev/prod)
+      ENVIRONMENT: ${ENVIRONMENT:-dev}
+      # Local persistence for dev mode
+      LOCAL_SNAPSHOT_DIR: /data/snapshots
+      LOCAL_VECTOR_DIR: /data/vectors
+    command: python gold_pipeline.py
     volumes:
       - ./data:/data
     networks:

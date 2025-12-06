@@ -1,6 +1,12 @@
 # Requirements for gold pipeline (extends base)
 # Includes embeddings, content extraction, and Pathway vector store dependencies
--r requirements-base.txt
+confluent-kafka>=2.3.0
+kafka-python>=2.0.2
+requests>=2.31.0
+python-dotenv>=1.0.0
+pandas>=2.1.0
+pyyaml>=6.0.1
+prometheus-client>=0.17.0
 
 # Pathway VectorStoreServer is included in the base pathway image
 # but we need the llm xpack for VectorStoreServer
@@ -16,5 +22,6 @@ torch>=2.0.0
 # Required by pathway.xpacks.llm parsers
 pdf2image>=1.16.0
 
-# GCS persistence for long-term vector storage (3 months retention)
+# GCS persistence for long-term vector storage (1 month retention)
 google-cloud-storage>=2.14.0
+gdown>=5.1.0 
