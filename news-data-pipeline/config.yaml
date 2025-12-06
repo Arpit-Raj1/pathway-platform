@@ -3,6 +3,7 @@ kafka:
   raw_topic: "raw_gdelt_events"
   processed_topic: "processed_gdelt_events"
   enriched_topic: "enriched_gdelt_events"
+  gold_topic: "NEWS-GOLD-TIER"  # Output topic for gold-tier processed events
   group_id: "gdelt-processor-group"
 
 gdelt:
@@ -57,15 +58,41 @@ local_persistence:
 # GCS persistence settings for long-term vector storage (used when environment=prod)
 # Enables 3-month retention of GDELT news data in Google Cloud Storage
 gcs:
-  # Enable/disable GCS persistence (set via GCS_ENABLED env var)
+  # Enable/disable GCS persistence (set via GCS_ENABLED env var or auto-enabled in prod)
   enabled: false
   # GCS bucket name for storing vectors and snapshots
-  bucket_name: ""
+  bucket_name: "pathway-velora"
   # Prefix for individual document storage (organized by date: YYYY/MM/DD/)
   vector_prefix: "pathway-vectors/"
   # Prefix for periodic JSON snapshots
   snapshot_prefix: "snapshots/"
-  # Snapshot interval in milliseconds (default: 1 hour)
+  # Snapshot interval in milliseconds
+  # PROD: 1 hour (3600000ms), DEV: 1 hour (3600000ms) - can override with env var
   snapshot_interval_ms: 3600000
   # Data retention period in days (default: 90 days = 3 months)
   retention_days: 90
+
+# Historical data loading (pre-processed data from Google Drive)
+historical_data:
+  # Enable/disable historical data loading on startup
+  enabled: true
+  # Google Drive share URL for the historical data zip file
+  # Contains pre-processed GDELT data in Pathway vector store format
+  gdrive_url: "https://drive.google.com/file/d/1IAf0Mb8iQ5k_WFaP29F12I7GqxqjN4A7/view?usp=sharing"
+  # Local directory to download and extract historical data
+  download_dir: "./historical_data"
+  # Force re-download even if data exists (useful for updates)
+  force_redownload: false
+  # Specific months to load (empty = load all available)
+  # Example: ["11", "12"] for November and December 2025
+  months: []
+  # Maximum files to load (for testing, 0 = no limit)
+  max_files: 0
+  # Number of recent days to load (0 = all data, 5 = last 5 days, etc.)
+  # This significantly reduces startup time for large datasets
+  # Takes precedence over months filter if both are specified
+  days: 0
+  # Filter to only include documents with company mentions (true/false)
+  # Dramatically reduces dataset size - only ~0.1% of documents have company mentions
+  # Combines with days filter: e.g., days=5 + company_only=true = last 5 days with companies
+  company_only: false

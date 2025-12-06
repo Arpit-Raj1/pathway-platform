@@ -5,7 +5,7 @@ metadata:
   labels:
     app: nuq-worker
 spec:
-  replicas: 5
+  replicas: 10
   selector:
     matchLabels:
       app: nuq-worker

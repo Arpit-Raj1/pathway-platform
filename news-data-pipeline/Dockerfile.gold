@@ -13,21 +13,21 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 # Install base dependencies
-COPY requirements-base.txt /app/requirements-base.txt
-RUN pip install --no-cache-dir -r /app/requirements-base.txt
-
-# Install PyTorch CPU-only version first to avoid CUDA bloat (saves ~5GB)
-RUN pip install torch --index-url https://download.pytorch.org/whl/cpu
-
-# Install gold-specific dependencies (pathway llm xpack, sentence-transformers)
 COPY requirements-gold.txt /app/requirements-gold.txt
+RUN pip install --no-cache-dir -r /app/requirements-gold.txt
 
-# Install sentence-transformers
-RUN pip install --no-cache-dir sentence-transformers>=2.2.0 rapidfuzz>=3.0.0
+# # Install PyTorch CPU-only version first to avoid CUDA bloat (saves ~5GB)
+# RUN pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+# # Install gold-specific dependencies (pathway llm xpack, sentence-transformers)
+# COPY requirements-gold.txt /app/requirements-gold.txt
+
+# # Install sentence-transformers
+# RUN pip install --no-cache-dir sentence-transformers>=2.2.0 rapidfuzz>=3.0.0
 
 COPY . .
 
 # Expose the Pathway Vector Store port
 EXPOSE 8765
 
-CMD ["python", "pathway_vector_pipeline.py"]
+CMD ["python", "gold_pipeline.py"]
