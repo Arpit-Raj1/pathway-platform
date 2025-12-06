@@ -1,5 +1,6 @@
 import pandas as pd
 import pathway as pw
+import time
 import yaml
 import os
 import logging
@@ -49,7 +50,8 @@ for idx, row in df.iterrows():
         volume = row[('Volume', ticker)]
         records.append({
             'ticker': ticker,
-            'timestamp_ms': timestamp_ms,
+            # 'timestamp_ms': timestamp_ms,
+            'timestamp_ms': int(time.time()*1000),
             'open': open,
             'high': high,
             'low': low,

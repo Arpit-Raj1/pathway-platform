@@ -35,14 +35,10 @@ stock_stream = pw.io.kafka.read(
 with_indicators = append_indicators(stock_stream)
 _, _, *with_signals_cols = with_indicators
 
-# with_signal = with_indicators.with_columns(
-#     ml_prediction=(*with_signals_cols)
-# )
-
 pw.io.kafka.write(
     stock_stream,
     rdkafka_settings,
-    topic_name=config["kafka"]["signals_stock_topic"],
+    topic_name=config["kafka"]["indicators_stock_topic"],
     format="json"
 )
 
