@@ -17,20 +17,20 @@ async def get_tools():
         async with client:
             return await client.list_tools()
     except Exception as e:
-        print("Error getting tools:", e)
+        print("[MCP_CLIENT]Error getting tools:", e)
         traceback.print_exc()
         return []
 
 async def call_tool(name,query):
     try:
         async with client:
-            print(f"Calling {name} with {query}")
+            print(f"[MCP_CLIENT]Calling {name} with {query}")
             result = await client.call_tool(name=name, arguments=query)
             metrics[name].inc()
             print(f"WE GOT BACK {result}")
             return result
     except Exception as e:
-        print("Error calling tool:", e)
+        print("[MCP_CLIENT]Error calling tool:", e)
         traceback.print_exc()
         return None    
 #Get langchain tools
@@ -49,6 +49,6 @@ async def get_langchain_tools():
         return tools
 
     except Exception as e:
-        print("Error loading tools:", e)
+        print("[MCP_CLIENT]Error loading tools:", e)
         traceback.print_exc()        
         return []
