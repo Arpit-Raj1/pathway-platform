@@ -42,7 +42,7 @@ rdkafka_settings = {
 
 enriched_olhc = pw.io.kafka.read(
     rdkafka_settings,
-    topic="signals_stock_data",
+    topic="gold_stock_data",
     format="json",
     schema=EnrichedSchema,
     autocommit_duration_ms=100
@@ -231,16 +231,21 @@ def deduplicate_results(results: list) -> list:
 
 
 class StockDataTool(McpServable):
-    def get_olhc_and_prediction(self, input_from_client: pw.Table) -> pw.Table:
+    def get_price_and_suggested_action(self, input_from_client: pw.Table) -> pw.Table:
         """
-        Return the stock OLHC data along with prediction
+        Return current price and suggested buy/sell/hold action based on stock data ML model
         """
 
         @pw.udf
         def stringify(tup):
             ret = ''
             for k, v in zip(enriched_olhc.column_names(), tup):
+                # Skip this for now
+                if k == 'ta_score':
+                    continue
+
                 ret += f"{k}: {v}, "
+
             return ret
 
         filered = enriched_olhc.join(input_from_client,
