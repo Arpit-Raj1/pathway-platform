@@ -384,7 +384,7 @@ class GDELTFetcher:
                 if published % 100 == 0:
                     self.producer.flush()
                     logger.info(f"Published {published} events so far...")
-                    return published
+                    # return published
 
             except Exception as e:
                 logger.error(
