@@ -1,9 +1,9 @@
 # Base requirements for bronze and silver pipelines
 # No ML/embedding dependencies
-confluent-kafka>=2.3.0
-kafka-python>=2.0.2
-requests>=2.31.0
-python-dotenv>=1.0.0
-pandas>=2.1.0
-pyyaml>=6.0.1
-prometheus-client>=0.17.0
+confluent-kafka
+kafka-python
+requests
+python-dotenv
+pandas
+pyyaml
+prometheus-client

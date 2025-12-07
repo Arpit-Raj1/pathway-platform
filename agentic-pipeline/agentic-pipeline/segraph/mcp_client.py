@@ -7,7 +7,7 @@ from prometheus_client import start_http_server, Counter
 
 PATHWAY_MCP_URL = os.getenv("PATHWAY_MCP_URL","http://localhost:8123/mcp")
 client = Client(PATHWAY_MCP_URL)
-start_http_server(8000)
+# start_http_server(8000)
 
 #Create a map of metrics which we will be tracking
 metrics = {}
@@ -38,14 +38,15 @@ async def get_langchain_tools():
     try:
         # Connect to your FastMCP server as an MCP server
         mcp_client = MultiServerMCPClient({
-        "pathway": {
-            "url": "http://localhost:8123/mcp",
-            "transport": "streamable_http"
+            "pathway": {
+                "url": PATHWAY_MCP_URL,
+                "transport": "streamable_http"
             }
-            })
+        })
         tools = await mcp_client.get_tools()
         for t in tools:
-            metrics[t.name] = Counter(f"tool_{t.name}_calls", f"Number of calls to tool {t.name}")
+            # metrics[t.name] = Counter(f"tool_{t.name}_calls", f"Number of calls to tool {t.name}")
+            pass
         return tools
 
     except Exception as e:

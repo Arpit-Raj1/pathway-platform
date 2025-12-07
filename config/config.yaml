@@ -1,0 +1,310 @@
+data:
+  stocks:
+      - ADANIENT
+      - ADANIPORTS
+      - APOLLOHOSP
+      - ASIANPAINT
+      - AXISBANK
+      - BAJAJ-AUTO
+      - BAJFINANCE
+      - BAJAJFINSV
+      - BEL
+      - BHARTIARTL
+      - CIPLA
+      - COALINDIA
+      - DRREDDY
+      - EICHERMOT
+      - GRASIM
+      - HCLTECH
+      - HDFCBANK
+      - HDFCLIFE
+      - HINDALCO
+      - HINDUNILVR
+      - ICICIBANK
+      - ITC
+      - INFY
+      - INDIGO
+      - JSWSTEEL
+      - JIOFIN
+      - KOTAKBANK
+      - LT
+      - M&M
+      - MARUTI
+      - MAXHEALTH
+      - NTPC
+      - NESTLEIND
+      - ONGC
+      - POWERGRID
+      - RELIANCE
+      - SBILIFE
+      - SHRIRAMFIN
+      - SBIN
+      - SUNPHARMA
+      - TCS
+      - TATACONSUM
+      - TATASTEEL
+      - TECHM
+      - TITAN
+      - TRENT
+      - ULTRACEMCO
+      - WIPRO
+
+filings:
+  pdf_dir: "data/raw/filings/pdfs"
+  csv_dir: "data/processed/filings/csvs"
+  fuzzy_threshold: 70
+  
+  filter_keywords:
+    financials:
+      keywords:
+        - "Financial Result"
+        - "Dividend"
+        - "Outcome of Board Meeting"
+        - "Earnings"
+        - "Quarterly"
+        - "Annual Report"
+        - "Results"
+        - "Un-Audited"
+        - "Audited"
+        - "Standalone"
+        - "Consolidated"
+      priority: 0
+      query_types: ["financials", "segments", "dividends"]
+    
+    strategic:
+      keywords:
+        - "Acquisition"
+        - "Merger"
+        - "Amalgamation"
+        - "Agreement"
+        - "MoU"
+        - "Press Release"
+        - "Investor Presentation"
+        - "Divestment"
+        - "Diversification"
+        - "Disinvestment"
+        - "Joint Venture"
+        - "Subsidiary"
+      priority: 1
+      query_types: ["events", "segments", "guidance"]
+    
+    market_comm:
+      keywords:
+        - "Analyst"
+        - "Institutional Investor"
+        - "Conference Call"
+        - "Meet"
+        - "Investor Day"
+        - "Guidance"
+        - "Con. Call"
+        - "Investor Meet"
+        - "Earnings Call"
+      priority: 1
+      query_types: ["financials", "segments", "guidance", "operational_kpis"]
+    
+    governance:
+      keywords:
+        - "Appointment"
+        - "Resignation"
+        - "Management"
+        - "Director"
+        - "Shareholder"
+        - "AGM"
+        - "EGM"
+        - "Board"
+        - "Change in Director"
+        - "Change in Management"
+        - "Cessation"
+      priority: 2
+      query_types: ["governance"]
+    
+    risk:
+      keywords:
+        - "Order"
+        - "Contract"
+        - "Credit Rating"
+        - "Fine"
+        - "Penalty"
+        - "Investigation"
+        - "Fraud"
+        - "Default"
+        - "Litigation"
+        - "Action(s) initiated"
+        - "Action(s) taken"
+        - "SEBI"
+        - "Regulatory"
+        - "Show Cause"
+        - "Notice"
+      priority: 1
+      query_types: ["debt", "events", "risk"]
+    
+    debt:
+      keywords:
+        - "Debt"
+        - "Bond"
+        - "NCD"
+        - "Debenture"
+        - "Loan"
+        - "Credit Rating"
+        - "Borrowing"
+        - "Interest"
+        - "ICRA"
+        - "CRISIL"
+        - "CARE"
+        - "Fitch"
+        - "Moody"
+      priority: 1
+      query_types: ["debt"]
+    
+    capital:
+      keywords:
+        - "Buyback"
+        - "Bonus"
+        - "Split"
+        - "Rights Issue"
+        - "Preferential"
+        - "Allotment"
+        - "ESOP"
+        - "Stock Option"
+      priority: 1
+      query_types: ["dividends", "events"]
+  
+  # EXTRACTION QUERIES
+  
+  extraction_queries:
+    financials:
+      system: "You are a financial analyst extracting data from Indian corporate filings. All amounts in Crores (Cr). Be precise."
+      prompt: |
+        Extract quarterly/annual financial metrics. Return JSON:
+        {
+          "period": "Q4FY25 or FY25",
+          "period_end_date": "YYYY-MM-DD or null",
+          "revenue_cr": <number or null>,
+          "revenue_yoy_pct": <number or null>,
+          "ebitda_cr": <number or null>,
+          "ebitda_margin_pct": <number or null>,
+          "depreciation_cr": <number or null>,
+          "interest_expense_cr": <number or null>,
+          "pbt_cr": <number or null>,
+          "tax_cr": <number or null>,
+          "pat_cr": <number or null>,
+          "pat_margin_pct": <number or null>,
+          "eps_basic": <number or null>,
+          "eps_diluted": <number or null>
+        }
+    
+    segments:
+      system: "Extract segment-wise data from Indian corporate filings."
+      prompt: |
+        Extract segment performance. Return JSON:
+        {
+          "period": "Q4FY25 or FY25",
+          "segments": [
+            {"name": "<segment>", "revenue_cr": <num>, "ebitda_cr": <num>, "margin_pct": <num>}
+          ]
+        }
+    
+    operational_kpis:
+      system: "Extract operational KPIs from corporate filings."
+      prompt: |
+        Extract operational metrics. Return JSON:
+        {
+          "period": "Q4FY25",
+          "kpis": [
+            {"metric": "<name>", "value": <num>, "unit": "<unit>", "yoy_pct": <num or null>}
+          ]
+        }
+    
+    debt:
+      system: "Extract debt and credit data from Indian corporate filings."
+      prompt: |
+        Extract debt metrics. Return JSON:
+        {
+          "as_of_date": "YYYY-MM-DD or null",
+          "total_debt_cr": <number or null>,
+          "net_debt_cr": <number or null>,
+          "debt_equity_ratio": <number or null>,
+          "interest_coverage": <number or null>,
+          "credit_ratings": [
+            {"agency": "<name>", "rating": "<rating>", "outlook": "<outlook>"}
+          ]
+        }
+    
+    dividends:
+      system: "Extract dividend info from Indian corporate filings."
+      prompt: |
+        Extract dividend data. Return JSON:
+        {
+          "dividend_type": "interim/final/special",
+          "dividend_per_share": <number or null>,
+          "record_date": "YYYY-MM-DD or null",
+          "payout_ratio_pct": <number or null>
+        }
+    
+    events:
+      system: "Extract corporate events from Indian filings."
+      prompt: |
+        Extract events. Return JSON:
+        {
+          "event_type": "<acquisition/order/rating_change/regulatory/other>",
+          "event_date": "YYYY-MM-DD or null",
+          "headline": "<brief description>",
+          "value_cr": <number or null>,
+          "details": "<string>"
+        }
+    
+    guidance:
+      system: "Extract forward guidance from investor presentations."
+      prompt: |
+        Extract guidance. Return JSON:
+        {
+          "fiscal_year": "FY26",
+          "revenue_growth_guidance_pct": <number or null>,
+          "margin_guidance_pct": <number or null>,
+          "capex_cr": <number or null>,
+          "key_initiatives": ["<string>"]
+        }
+    
+    governance:
+      system: "Extract governance changes from corporate filings."
+      prompt: |
+        Extract management changes. Return JSON:
+        {
+          "change_type": "appointment/resignation",
+          "effective_date": "YYYY-MM-DD or null",
+          "persons": [
+            {"name": "<name>", "designation": "<role>", "category": "<exec/independent>"}
+          ]
+        }
+    
+    risk:
+      system: "Extract risk factors from corporate filings."
+      prompt: |
+        Extract risks. Return JSON:
+        {
+          "risk_type": "regulatory/legal/operational",
+          "description": "<brief>",
+          "amount_cr": <number or null>,
+          "status": "pending/resolved/ongoing"
+        }
+  
+  # ============================================================================
+  # FILING PRIORITIES (0=critical, 99=skip)
+  # ============================================================================
+  filing_priorities:
+    "Financial Result Updates": 0
+    "Outcome of Board Meeting": 0
+    "Dividend": 0
+    "Investor Presentation": 1
+    "Acquisition": 1
+    "Credit Rating": 1
+    "Press Release": 2
+    "Analysts/Institutional Investor Meet/Con. Call Updates": 1
+    "Trading Window": 99
+    "Loss of Share Certificates": 99
+    "Registrar & Share Transfer Agent Update": 99
+
+openai:
+  model: "gpt-4o-mini"
+  vision_model: "gpt-4o-mini"
+  embedding_model: "text-embedding-3-small"
