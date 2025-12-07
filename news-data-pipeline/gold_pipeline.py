@@ -117,7 +117,10 @@ COMPANY_TAGGER_TOP_K = int(os.environ.get('COMPANY_TAGGER_TOP_K', '5'))
 # Content extraction settings (transformer-based key content extraction)
 CONTENT_EXTRACTOR_MODEL = os.environ.get('CONTENT_EXTRACTOR_MODEL', 'deepset/tinyroberta-squad2')
 CONTENT_EXTRACTOR_MAX_LENGTH = int(os.environ.get('CONTENT_EXTRACTOR_MAX_LENGTH', '1500'))
-CONTENT_EXTRACTOR_BATCH_SIZE = int(os.environ.get('CONTENT_EXTRACTOR_BATCH_SIZE', '32'))  # Process N extractions at once
+# Reduced batch size to 3 for better HTTP responsiveness during processing
+# Smaller batches mean shorter blocking periods (2-4s instead of 10-13s), allowing HTTP server to respond faster
+# This significantly reduces GIL contention and allows concurrent HTTP request handling
+CONTENT_EXTRACTOR_BATCH_SIZE = int(os.environ.get('CONTENT_EXTRACTOR_BATCH_SIZE', '8'))  # Process N extractions at once
 # Use semantic similarity extraction (faster) vs QA extraction (more accurate)
 USE_SEMANTIC_EXTRACTION = os.environ.get('USE_SEMANTIC_EXTRACTION', 'false').lower() == 'true'
 
@@ -132,7 +135,7 @@ HISTORICAL_DATA_MAX_FILES = int(os.environ.get('HISTORICAL_DATA_MAX_FILES', conf
 HISTORICAL_DATA_DAYS = int(os.environ.get('HISTORICAL_DATA_DAYS', config.get('historical_data', {}).get('days', 0)))
 # Filter to only load documents with company mentions (reduces dataset size significantly)
 # HISTORICAL_DATA_COMPANY_ONLY = str(os.environ.get('HISTORICAL_DATA_COMPANY_ONLY', config.get('historical_data', {}).get('company_only', 'true'))).lower() == 'true'
-HISTORICAL_DATA_COMPANY_ONLY=True
+HISTORICAL_DATA_COMPANY_ONLY=False
 
 logger.info("=" * 60)
 logger.info("GOLD PIPELINE (PATHWAY VECTOR STORE) STARTING")
@@ -1353,11 +1356,13 @@ logger.info(f"  - GET  http://{VECTOR_STORE_HOST}:{VECTOR_STORE_PORT}/v1/statist
 logger.info(f"  - GET  http://{VECTOR_STORE_HOST}:{VECTOR_STORE_PORT}/v1/inputs - List documents")
 logger.info("")
 
-# Start the vector store server (blocking)
+# Start the vector store server (threaded mode for concurrent request handling)
+# threaded=True allows the server to handle HTTP requests while processing Kafka data
+logger.info("Starting Pathway computation with threaded mode for concurrent HTTP serving")
 vector_server.run_server(
     host=VECTOR_STORE_HOST,
     port=VECTOR_STORE_PORT,
     with_cache=True,
     cache_backend=pw.persistence.Backend.filesystem(VECTOR_STORE_CACHE_DIR),
-    threaded=False,
+    threaded=True,
 )

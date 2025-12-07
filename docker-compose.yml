@@ -14,6 +14,7 @@ networks:
 
 volumes:
   grafana-data:
+  pathway-vector-cache:  # Shared cache for vector store ingestion and serving
 
 x-common-service: &common-service
   build: firecrawl-webscraper/apps/api
@@ -454,6 +455,7 @@ services:
     command: python gold_pipeline.py
     volumes:
       - ./data:/data
+      - pathway-vector-cache:/data/vector_cache  # Shared cache with serving container
     networks:
       - kafka-network
       - mcp-network
@@ -466,6 +468,47 @@ services:
       timeout: 10s
       retries: 5
       start_period: 60s
+
+  # Read-Only Vector Store Server - Dedicated Query Serving
+  # This service provides fast, dedicated HTTP query serving without
+  # competing with the ingestion pipeline's ML processing (embedding, content extraction)
+  # Loads the same historical data as the gold pipeline for consistent results
+  news-vector-server:
+    build:
+      context: ./news-data-pipeline
+      dockerfile: Dockerfile.gold  # Use same image as ingestion pipeline
+    container_name: gdelt-vector-server
+    ports:
+      - "8766:8766"  # Different port from ingestion pipeline
+    depends_on:
+      news-gold-pipeline:
+        condition: service_started  # Start after ingestion begins
+    environment:
+      VECTOR_STORE_HOST: 0.0.0.0
+      VECTOR_STORE_PORT: 8766
+      EMBEDDING_MODEL: sentence-transformers/all-MiniLM-L6-v2
+      # Historical data settings (same as gold pipeline)
+      HISTORICAL_DATA_ENABLED: ${HISTORICAL_DATA_ENABLED:-true}
+      HISTORICAL_DATA_GDRIVE_URL: ${HISTORICAL_DATA_GDRIVE_URL}
+      HISTORICAL_DATA_DOWNLOAD_DIR: /data/historical_data
+      HISTORICAL_DATA_FORCE_REDOWNLOAD: ${HISTORICAL_DATA_FORCE_REDOWNLOAD:-false}
+      HISTORICAL_DATA_MONTHS: ${HISTORICAL_DATA_MONTHS}
+      HISTORICAL_DATA_MAX_FILES: ${HISTORICAL_DATA_MAX_FILES:-0}
+      HISTORICAL_DATA_DAYS: ${HISTORICAL_DATA_DAYS:-0}
+      HISTORICAL_DATA_COMPANY_ONLY: ${HISTORICAL_DATA_COMPANY_ONLY:-false}
+    command: python vector_store_server.py
+    volumes:
+      - ./data/historical_data:/data/historical_data:ro  # Read-only historical data
+    networks:
+      - mcp-network
+      - gdelt-shared-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8766/v1/statistics || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s  # Give time to load historical data
 
   # ===========================================
   # COMMENTED OUT OLD DEFINITIONS
