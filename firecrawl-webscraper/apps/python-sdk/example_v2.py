@@ -3,9 +3,7 @@ from firecrawl.client import Firecrawl
 # Initialize Firecrawl client
 firecrawl = Firecrawl(api_key="YOUR_API_KEY")
 
-# =============================================================================
 # SCRAPE EXAMPLES
-# =============================================================================
 
 # Basic scraping - Get markdown content
 print("=== Basic Scrape (Markdown) ===")
@@ -70,18 +68,12 @@ print("\n=== Advanced Scrape (Multiple Formats + Options) ===")
 # )
 # print(response)
 
-# =============================================================================
 # CRAWL EXAMPLES
-# =============================================================================
 
 # Basic crawling
 print("\n=== Basic Crawl ===")
 # docs = firecrawl.crawl(url="https://docs.firecrawl.dev", limit=10)  
 # print(docs)
-
-# =============================================================================
-# BATCH SCRAPE EXAMPLES
-# =============================================================================
 
 # Batch scraping multiple URLs
 print("\n=== Batch Scrape ===")
@@ -95,18 +87,12 @@ print("\n=== Batch Scrape ===")
 # ], formats=["markdown"], poll_interval=2, wait_timeout=120)
 # print(job)
 
-# =============================================================================
-# SEARCH EXAMPLES
-# =============================================================================
 
 # Search functionality
 print("\n=== Search ===")
 # search = firecrawl.search(query="firecrawl", sources=[{"type": "web"}], limit=5)
 # print(search.web[0].title)
 
-# =============================================================================
-# MAP EXAMPLES
-# =============================================================================
 
 # Website mapping
 print("\n=== Map Website ===")
@@ -115,10 +101,6 @@ print("\n=== Map Website ===")
 # print(res.links[1].url)
 # print(res.links[2].url)
 # print(res.links[3].url)
-
-# =============================================================================
-# EXTRACT EXAMPLES
-# =============================================================================
 
 # Data extraction with schema
 print("\n=== Extract with Schema ===")

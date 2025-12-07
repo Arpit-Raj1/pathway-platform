@@ -1,10 +1,8 @@
 #!/bin/bash
 set -e
 
-# =============================================================================
 # Firecrawl Cloud Run Deployment Script
 # Deploys: 10 API instances + 10 Playwright instances
-# =============================================================================
 
 # Configuration - UPDATE THESE VALUES
 PROJECT_ID="${GCP_PROJECT_ID:-your-project-id}"
@@ -18,9 +16,7 @@ NC='\033[0m'
 log_info() { echo -e "${GREEN}[INFO]${NC} $1"; }
 log_warn() { echo -e "${YELLOW}[WARN]${NC} $1"; }
 
-# =============================================================================
 # Step 1: Set project and enable APIs
-# =============================================================================
 log_info "Setting GCP project: $PROJECT_ID"
 gcloud config set project $PROJECT_ID
 
@@ -33,9 +29,7 @@ gcloud services enable \
     sqladmin.googleapis.com \
     vpcaccess.googleapis.com
 
-# =============================================================================
 # Step 2: Create VPC Connector (for internal communication)
-# =============================================================================
 VPC_CONNECTOR="firecrawl-connector"
 if ! gcloud compute networks vpc-access connectors describe $VPC_CONNECTOR --region $REGION &>/dev/null; then
     log_info "Creating VPC connector..."
@@ -46,9 +40,7 @@ else
     log_info "VPC connector already exists"
 fi
 
-# =============================================================================
 # Step 3: Create Redis instance (Memorystore)
-# =============================================================================
 REDIS_INSTANCE="firecrawl-redis"
 if ! gcloud redis instances describe $REDIS_INSTANCE --region $REGION &>/dev/null; then
     log_info "Creating Redis instance (this takes ~5 minutes)..."
@@ -66,9 +58,7 @@ REDIS_PORT=$(gcloud redis instances describe $REDIS_INSTANCE --region $REGION --
 REDIS_URL="redis://${REDIS_HOST}:${REDIS_PORT}"
 log_info "Redis URL: $REDIS_URL"
 
-# =============================================================================
 # Step 4: Create Cloud SQL PostgreSQL (optional - can skip if not needed)
-# =============================================================================
 # Uncomment if you need PostgreSQL
 # SQL_INSTANCE="firecrawl-postgres"
 # gcloud sql instances create $SQL_INSTANCE \
@@ -76,9 +66,7 @@ log_info "Redis URL: $REDIS_URL"
 #     --tier=db-f1-micro \
 #     --region=$REGION
 
-# =============================================================================
 # Step 5: Build and deploy Playwright service
-# =============================================================================
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FIRECRAWL_DIR="$SCRIPT_DIR/../../firecrawl-webscraper"
 
@@ -103,9 +91,7 @@ gcloud run deploy playwright-service \
 PLAYWRIGHT_URL=$(gcloud run services describe playwright-service --region $REGION --format='value(status.url)')
 log_info "Playwright service deployed: $PLAYWRIGHT_URL"
 
-# =============================================================================
 # Step 6: Build and deploy Firecrawl API
-# =============================================================================
 log_info "Building and deploying Firecrawl API..."
 cd "$FIRECRAWL_DIR/apps/api"
 
@@ -125,9 +111,7 @@ gcloud run deploy firecrawl-api \
 # Get API URL
 API_URL=$(gcloud run services describe firecrawl-api --region $REGION --format='value(status.url)')
 
-# =============================================================================
 # Done!
-# =============================================================================
 echo ""
 echo "=============================================="
 echo "  Firecrawl Cloud Run Deployment Complete!"
