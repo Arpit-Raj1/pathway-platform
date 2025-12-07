@@ -635,7 +635,7 @@ class StockDataTool(McpServable):
                         f"     Source: {source_pdf}\n"
                         f"     Similarity: {similarity_str}\n"
                         f"     Search Context: {text}\n"
-                        f"     === STRUCTURED DATA ===\n{full_data_str}"
+                        f"     STRUCTURED DATA \n{full_data_str}"
                     )
                 else:
                     formatted.append(f"[{i}] {str(result)}")
@@ -657,8 +657,8 @@ class StockDataTool(McpServable):
     
     def register_mcp(self, server: McpServer):
         server.tool(
-          "get_olhc_and_prediction",
-          request_handler=self.get_olhc_and_prediction,
+          "get_price_and_suggested_action",
+          request_handler=self.get_price_and_suggested_action,
           schema=RequestSchema,
         )
         
