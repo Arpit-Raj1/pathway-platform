@@ -36,6 +36,7 @@ from datetime import datetime
 from pathway.xpacks.llm.vector_store import VectorStoreServer
 from pathway.xpacks.llm import embedders
 from historical_data_loader import HistoricalDataLoader, convert_to_pathway_document
+from typing import Optional
 
 logging.basicConfig(
     level=logging.INFO,
@@ -238,21 +239,21 @@ class GoldTierSchema(pw.Schema):
     timestamp_added: str
     event_category: str
     sentiment_category: str
-    region: pw.Optional[str]  # Can be null
-    country_code: pw.Optional[str]  # Can be null
-    actor1_country: pw.Optional[str]  # Can be null
-    actor2_country: pw.Optional[str]  # Can be null
+    region: Optional[str]  # Can be null
+    country_code: Optional[str]  # Can be null
+    actor1_country: Optional[str]  # Can be null
+    actor2_country: Optional[str]  # Can be null
     avg_tone: float
     goldstein_scale: float
-    article_title: pw.Optional[str]  # Can be null
-    article_content: pw.Optional[str]  # Can be null
-    extracted_content: pw.Optional[str]  # Can be null
-    article_tags: pw.Optional[str]  # Can be null (JSON string)
-    source_url: pw.Optional[str]  # Can be null
+    article_title: Optional[str]  # Can be null
+    article_content: Optional[str]  # Can be null
+    extracted_content: Optional[str]  # Can be null
+    article_tags: Optional[str]  # Can be null (JSON string)
+    source_url: Optional[str]  # Can be null
     num_mentions: int
     num_articles: int
-    latitude: pw.Optional[float]  # Can be null
-    longitude: pw.Optional[float]  # Can be null
+    latitude: Optional[float]  # Can be null
+    longitude: Optional[float]  # Can be null
     company_tags: str  # JSON string with company metadata
 
 
@@ -277,21 +278,21 @@ def kafka_to_document(
     timestamp_added: str,
     event_category: str,
     sentiment_category: str,
-    region: pw.Optional[str],
-    country_code: pw.Optional[str],
-    actor1_country: pw.Optional[str],
-    actor2_country: pw.Optional[str],
+    region: Optional[str],
+    country_code: Optional[str],
+    actor1_country: Optional[str],
+    actor2_country: Optional[str],
     avg_tone: float,
     goldstein_scale: float,
-    article_title: pw.Optional[str],
-    article_content: pw.Optional[str],
-    extracted_content: pw.Optional[str],
-    article_tags: pw.Optional[str],
-    source_url: pw.Optional[str],
+    article_title: Optional[str],
+    article_content: Optional[str],
+    extracted_content: Optional[str],
+    article_tags: Optional[str],
+    source_url: Optional[str],
     num_mentions: int,
     num_articles: int,
-    latitude: pw.Optional[float],
-    longitude: pw.Optional[float],
+    latitude: Optional[float],
+    longitude: Optional[float],
     company_tags: str,
 ) -> bytes:
     """
