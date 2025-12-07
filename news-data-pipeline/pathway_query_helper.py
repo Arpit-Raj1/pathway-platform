@@ -38,7 +38,7 @@ class PathwayNewsQueryHelper:
         host: str = 'localhost',
         port: int = 8765,
         companies_file: str = 'companies_data.json',
-        timeout: int = 30
+        timeout: int = 60
     ):
         self.host = host
         self.port = port
