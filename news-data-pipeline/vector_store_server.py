@@ -53,7 +53,7 @@ VECTOR_STORE_HOST = os.environ.get(
 )
 VECTOR_STORE_PORT = int(os.environ.get(
     'VECTOR_STORE_PORT', 
-    8767  # Different port from ingestion pipeline
+    8765  # Standard port for downstream services
 ))
 EMBEDDING_MODEL = os.environ.get(
     'EMBEDDING_MODEL', 

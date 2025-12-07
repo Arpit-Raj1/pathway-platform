@@ -26,7 +26,7 @@ import requests
 
 # Configuration - defaults to the dedicated read-only serving container
 VECTOR_STORE_HOST = os.environ.get('VECTOR_STORE_HOST', 'localhost')
-VECTOR_STORE_PORT = int(os.environ.get('VECTOR_STORE_PORT', 8766))  # Serving container port
+VECTOR_STORE_PORT = int(os.environ.get('VECTOR_STORE_PORT', 8765))  # Serving container port
 BASE_URL = f"http://{VECTOR_STORE_HOST}:{VECTOR_STORE_PORT}"
 
 

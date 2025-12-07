@@ -418,7 +418,7 @@ services:
       dockerfile: Dockerfile.gold
     container_name: gdelt-gold-pipeline
     ports:
-      - "8765:8765"
+      - "8767:8767"
       - "8013:8013"  # Prometheus metrics
     depends_on:
       kafka:
@@ -431,7 +431,7 @@ services:
       GOLD_OUTPUT_TOPIC: NEWS-GOLD-TIER
       KAFKA_GROUP_ID: gdelt-gold-group
       VECTOR_STORE_HOST: 0.0.0.0
-      VECTOR_STORE_PORT: 8765
+      VECTOR_STORE_PORT: 8767
       EMBEDDING_MODEL: sentence-transformers/all-MiniLM-L6-v2
       # IMPORTANT: Use separate directory for vector store persistence
       # Do NOT use /data/cache as that contains scrape cache files
@@ -463,7 +463,7 @@ services:
       - observability-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8765/v1/statistics || exit 1"]
+      test: ["CMD-SHELL", "curl -f http://localhost:8767/v1/statistics || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 5
@@ -479,13 +479,13 @@ services:
       dockerfile: Dockerfile.gold  # Use same image as ingestion pipeline
     container_name: gdelt-vector-server
     ports:
-      - "8766:8766"  # Different port from ingestion pipeline
+      - "8765:8765"  # Standard port for downstream services
     depends_on:
       news-gold-pipeline:
         condition: service_started  # Start after ingestion begins
     environment:
       VECTOR_STORE_HOST: 0.0.0.0
-      VECTOR_STORE_PORT: 8766
+      VECTOR_STORE_PORT: 8765
       EMBEDDING_MODEL: sentence-transformers/all-MiniLM-L6-v2
       # Historical data settings (same as gold pipeline)
       HISTORICAL_DATA_ENABLED: ${HISTORICAL_DATA_ENABLED:-true}
@@ -504,7 +504,7 @@ services:
       - gdelt-shared-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8766/v1/statistics || exit 1"]
+      test: ["CMD-SHELL", "curl -f http://localhost:8765/v1/statistics || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3

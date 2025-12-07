@@ -135,7 +135,7 @@ HISTORICAL_DATA_MAX_FILES = int(os.environ.get('HISTORICAL_DATA_MAX_FILES', conf
 HISTORICAL_DATA_DAYS = int(os.environ.get('HISTORICAL_DATA_DAYS', config.get('historical_data', {}).get('days', 0)))
 # Filter to only load documents with company mentions (reduces dataset size significantly)
 # HISTORICAL_DATA_COMPANY_ONLY = str(os.environ.get('HISTORICAL_DATA_COMPANY_ONLY', config.get('historical_data', {}).get('company_only', 'true'))).lower() == 'true'
-HISTORICAL_DATA_COMPANY_ONLY=False
+HISTORICAL_DATA_COMPANY_ONLY=True
 
 logger.info("=" * 60)
 logger.info("GOLD PIPELINE (PATHWAY VECTOR STORE) STARTING")
