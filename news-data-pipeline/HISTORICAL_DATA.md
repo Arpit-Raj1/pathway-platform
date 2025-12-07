@@ -31,6 +31,7 @@ out/
 ```
 
 Each JSONL file contains documents that have been:
+
 - ✅ Text cleaned (via `clean.py`)
 - ✅ Key content extracted (via transformer model)
 - ✅ Company tagged (with semantic matching)
@@ -44,19 +45,19 @@ Each JSONL file contains documents that have been:
 historical_data:
   # Enable/disable historical data loading on startup
   enabled: true
-  
+
   # Google Drive share URL for the historical data zip file
   gdrive_url: "https://drive.google.com/file/d/1IAf0Mb8iQ5k_WFaP29F12I7GqxqjN4A7/view?usp=sharing"
-  
+
   # Local directory to download and extract historical data
   download_dir: "./historical_data"
-  
+
   # Force re-download even if data exists (useful for updates)
   force_redownload: false
-  
+
   # Specific months to load (empty = load all available)
-  months: []  # Example: ["11", "12"]
-  
+  months: [] # Example: ["11", "12"]
+
   # Maximum files to load (for testing, 0 = no limit)
   max_files: 0
 ```
@@ -95,6 +96,7 @@ python gold_pipeline.py
 ```
 
 On first run:
+
 1. Downloads `out.zip` from Google Drive (~size varies)
 2. Extracts to `./historical_data/out/`
 3. Loads all JSONL files
@@ -104,6 +106,7 @@ On first run:
 7. Starts vector store server
 
 On subsequent runs:
+
 - Skips download/extraction (uses cached data)
 - Loads documents from disk
 - **Continues writing streaming data to Kafka**
@@ -172,7 +175,7 @@ data:
   ENVIRONMENT: "prod"
   GCS_ENABLED: "true"
   GCS_BUCKET_NAME: "pathway-vectors-prod"
-  GCS_SNAPSHOT_INTERVAL_MS: "3600000"  # 1 hour
+  GCS_SNAPSHOT_INTERVAL_MS: "3600000" # 1 hour
   HISTORICAL_DATA_ENABLED: "true"
   HISTORICAL_DATA_GDRIVE_URL: "https://drive.google.com/file/d/1IAf0Mb8iQ5k_WFaP29F12I7GqxqjN4A7/view"
   HISTORICAL_DATA_DOWNLOAD_DIR: "/data/historical"
@@ -303,9 +306,7 @@ loader.prepare_data()
 ### Log Messages
 
 ```log
-=============================================================
 LOADING HISTORICAL DATA
-=============================================================
 Downloading from Google Drive...
 ✓ Download completed: ./historical_data/out.zip (XXX MB)
 Extracting historical data...
@@ -320,12 +321,9 @@ Documents without companies: XXX
 Configuring Kafka output for gold-tier events...
 ✓ Kafka output configured for topic: NEWS-GOLD-TIER
 
-=============================================================
 MERGING HISTORICAL DATA WITH STREAMING PIPELINE
-=============================================================
 Historical documents to merge: XXX
 ✓ Merged historical and streaming documents
-=============================================================
 ```
 
 **Note**: Only streaming data (Bronze→Silver→Gold pipeline) is written to the `NEWS-GOLD-TIER` Kafka topic. Historical data from Google Drive and backup snapshots are NOT written to Kafka - they only go to the vector store for querying.

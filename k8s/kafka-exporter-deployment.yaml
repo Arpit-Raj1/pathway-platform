@@ -2,8 +2,8 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   annotations:
-    kompose.cmd: kompose convert
-    kompose.version: 1.34.0 (cbf2835db)
+    kompose.cmd: kompose convert -o k8s
+    kompose.version: 1.36.0 (HEAD)
   labels:
     io.kompose.service: kafka-exporter
   name: kafka-exporter
@@ -15,8 +15,8 @@ spec:
   template:
     metadata:
       annotations:
-        kompose.cmd: kompose convert
-        kompose.version: 1.34.0 (cbf2835db)
+        kompose.cmd: kompose convert -o k8s
+        kompose.version: 1.36.0 (HEAD)
       labels:
         io.kompose.service: kafka-exporter
     spec:

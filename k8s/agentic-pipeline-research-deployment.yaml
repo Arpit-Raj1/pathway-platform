@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    kompose.cmd: kompose convert -o k8s
+    kompose.version: 1.36.0 (HEAD)
+  labels:
+    io.kompose.service: agentic-pipeline-research
+  name: agentic-pipeline-research
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      io.kompose.service: agentic-pipeline-research
+  template:
+    metadata:
+      annotations:
+        kompose.cmd: kompose convert -o k8s
+        kompose.version: 1.36.0 (HEAD)
+      labels:
+        io.kompose.service: agentic-pipeline-research
+    spec:
+      containers:
+        - env:
+            - name: BACKEND_URL
+                valueFrom:
+                      secretKeyRef:
+                        name: app-secrets
+                        key: BACKEND_URL
+            - name: CHATBOT_SECRET_KEY
+                valueFrom:
+                      secretKeyRef:
+                        name: app-secrets
+                        key: CHATBOT_SECRET_KEY
+            - name: OPENAI_API_KEY
+                valueFrom:
+                      secretKeyRef:
+                        name: app-secrets
+                        key: DB_USER
+                            - name: OPENAI_API_KEY
+            - name: PATHWAY_MCP_URL
+                valueFrom:
+                      secretKeyRef:
+                        name: app-secrets
+                        key: DB_USER
+                            - name: PATHWAY_MCP_URL
+          image: agentic-pipeline-research
+          name: agentic-pipeline-research
+      restartPolicy: Always

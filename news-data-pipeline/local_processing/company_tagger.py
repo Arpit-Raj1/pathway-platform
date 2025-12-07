@@ -20,9 +20,7 @@ from sentence_transformers import SentenceTransformer
 
 logger = logging.getLogger(__name__)
 
-# ============================================================================
 # Configuration via environment variables
-# ============================================================================
 # Semantic thresholds by match type
 SEMANTIC_THRESHOLD_EXACT = float(os.getenv("SEMANTIC_THRESHOLD_EXACT", "0.40"))
 SEMANTIC_THRESHOLD_ALIAS = float(os.getenv("SEMANTIC_THRESHOLD_ALIAS", "0.50"))

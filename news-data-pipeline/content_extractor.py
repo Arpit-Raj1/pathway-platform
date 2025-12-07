@@ -6,7 +6,7 @@ guided by the article title. This approach filters out ads, navigation, and othe
 noise by focusing on content that relates to the article's main topic.
 
 Models supported:
-- deepset/roberta-base-squad2 (default, balanced speed/quality)
+- deepset/tinyroberta-squad2 (default, balanced speed/quality)
 - distilbert-base-cased-distilled-squad (faster, lighter)
 - bert-large-uncased-whole-word-masking-finetuned-squad (higher quality, slower)
 """
@@ -22,13 +22,13 @@ from transformers import pipeline, AutoTokenizer, AutoModelForQuestionAnswering
 logger = logging.getLogger(__name__)
 
 # Configuration
-EXTRACTOR_MODEL = os.environ.get('CONTENT_EXTRACTOR_MODEL', 'deepset/roberta-base-squad2')
+EXTRACTOR_MODEL = os.environ.get('CONTENT_EXTRACTOR_MODEL', 'deepset/tinyroberta-squad2')
 EXTRACTOR_MAX_INPUT_LENGTH = int(os.environ.get('EXTRACTOR_MAX_INPUT_LENGTH', '4096'))
 EXTRACTOR_MAX_ANSWER_LENGTH = int(os.environ.get('EXTRACTOR_MAX_ANSWER_LENGTH', '512'))
 EXTRACTOR_STRIDE = int(os.environ.get('EXTRACTOR_STRIDE', '128'))
 EXTRACTOR_TOP_K = int(os.environ.get('EXTRACTOR_TOP_K', '5'))  # Number of answer spans to consider
 EXTRACTOR_MIN_SCORE = float(os.environ.get('EXTRACTOR_MIN_SCORE', '0.01'))  # Minimum confidence score
-EXTRACTOR_BATCH_SIZE = int(os.environ.get('EXTRACTOR_BATCH_SIZE', '8'))
+EXTRACTOR_BATCH_SIZE = int(os.environ.get('EXTRACTOR_BATCH_SIZE', '256'))
 
 # Model cache
 _extractor = None
@@ -226,41 +226,51 @@ def extract_key_content(title: str, content: str) -> str:
             # Fallback: return content with highest relevance to title
             return _fallback_extraction(title, content)
         
-        # Sort by combined score (QA score + title relevance)
-        all_answers.sort(key=lambda x: x['score'] * 0.6 + x['relevance'] * 0.4, reverse=True)
-        
-        # Deduplicate and combine top answers
-        seen_texts = set()
-        extracted_parts = []
-        total_length = 0
-        max_length = 1500  # Target output length
-        
-        for answer in all_answers:
-            text = answer['text']
-            # Check for substantial overlap with existing extractions
-            text_words = set(text.lower().split())
-            is_duplicate = any(
-                len(text_words & set(seen.lower().split())) / max(len(text_words), 1) > 0.7
-                for seen in seen_texts
-            )
-            
-            if not is_duplicate and total_length + len(text) < max_length:
-                extracted_parts.append(text)
-                seen_texts.add(text)
-                total_length += len(text)
-        
-        if extracted_parts:
-            # Join with proper spacing
-            result = ' '.join(extracted_parts)
-            # Clean up any artifacts
-            result = re.sub(r'\s+', ' ', result).strip()
-            return result
-        
-        return _fallback_extraction(title, content)
+        return _aggregate_answers(all_answers, title, content)
         
     except Exception as e:
         logger.error(f"Content extraction failed: {e}")
         return _fallback_extraction(title, content)
+
+
+def _aggregate_answers(all_answers: list, title: str, content: str) -> str:
+    """
+    Aggregate and deduplicate answers from QA model.
+    """
+    if not all_answers:
+        return _fallback_extraction(title, content)
+
+    # Sort by combined score (QA score + title relevance)
+    all_answers.sort(key=lambda x: x['score'] * 0.6 + x['relevance'] * 0.4, reverse=True)
+    
+    # Deduplicate and combine top answers
+    seen_texts = set()
+    extracted_parts = []
+    total_length = 0
+    max_length = 1500  # Target output length
+    
+    for answer in all_answers:
+        text = answer['text']
+        # Check for substantial overlap with existing extractions
+        text_words = set(text.lower().split())
+        is_duplicate = any(
+            len(text_words & set(seen.lower().split())) / max(len(text_words), 1) > 0.7
+            for seen in seen_texts
+        )
+        
+        if not is_duplicate and total_length + len(text) < max_length:
+            extracted_parts.append(text)
+            seen_texts.add(text)
+            total_length += len(text)
+    
+    if extracted_parts:
+        # Join with proper spacing
+        result = ' '.join(extracted_parts)
+        # Clean up any artifacts
+        result = re.sub(r'\s+', ' ', result).strip()
+        return result
+    
+    return _fallback_extraction(title, content)
 
 
 def _fallback_extraction(title: str, content: str) -> str:
@@ -299,37 +309,117 @@ def _fallback_extraction(title: str, content: str) -> str:
 
 def batch_extract_content(titles: list[str], contents: list[str]) -> list[str]:
     """
-    Batch content extraction for multiple articles.
-    
-    Args:
-        titles: List of article titles
-        contents: List of article contents
-        
-    Returns:
-        List of extracted key content
+    Batch content extraction for multiple articles using optimized pipeline batching.
     """
     if not titles or not contents:
         return []
     
     batch_size = len(titles)
-    results = []
-    
     logger.info(f"Batch extracting key content from {batch_size} articles")
     
-    for i, (title, content) in enumerate(zip(titles, contents)):
-        try:
-            extracted = extract_key_content(title or "", content or "")
-            results.append(extracted)
+    try:
+        extractor, _ = _get_extractor()
+        
+        # 1. Prepare inputs
+        all_inputs = []
+        article_metadata = [] 
+        
+        for i, (title, content) in enumerate(zip(titles, contents)):
+            if not content:
+                article_metadata.append({'skip': True, 'reason': 'empty'})
+                continue
+                
+            if not title:
+                 article_metadata.append({'skip': True, 'reason': 'no_title', 'content': content})
+                 continue
+
+            # Truncate content
+            content_truncated = content[:EXTRACTOR_MAX_INPUT_LENGTH * 3]
+            
+            questions = _generate_extraction_questions(title)
+            chunks = _split_into_chunks(content_truncated, max_length=400, stride=EXTRACTOR_STRIDE)
+            
+            # Limit questions and chunks as in original code
+            questions = questions[:3]
+            chunks = chunks[:8]
+            
+            article_inputs_start_idx = len(all_inputs)
+            
+            for question in questions:
+                for chunk in chunks:
+                    all_inputs.append({'question': question, 'context': chunk})
+            
+            article_metadata.append({
+                'skip': False,
+                'title': title,
+                'content': content,
+                'start_idx': article_inputs_start_idx,
+                'count': len(questions) * len(chunks)
+            })
+
+        # 2. Run pipeline in batch
+        pipeline_results = []
+        if all_inputs:
+            logger.info(f"Running QA pipeline on {len(all_inputs)} items")
+            try:
+                # Pass list of dicts directly to pipeline
+                pipeline_results = extractor(
+                    all_inputs, 
+                    batch_size=EXTRACTOR_BATCH_SIZE, 
+                    max_answer_len=EXTRACTOR_MAX_ANSWER_LENGTH,
+                    handle_impossible_answer=True
+                )
+            except Exception as e:
+                logger.error(f"Batch pipeline execution failed: {e}")
+                pipeline_results = [None] * len(all_inputs)
+
+        # 3. Process results
+        final_results = [""] * batch_size
+        
+        for i, meta in enumerate(article_metadata):
+            if meta.get('skip'):
+                if meta.get('reason') == 'no_title':
+                     final_results[i] = meta['content'][:2000].strip()
+                else:
+                     final_results[i] = ""
+                continue
+                
+            start = meta['start_idx']
+            count = meta['count']
+            article_results = pipeline_results[start : start + count]
+            
+            # Aggregate answers for this article
+            all_answers = []
+            title = meta['title']
+            
+            for res in article_results:
+                if res and isinstance(res, dict):
+                    score = res.get('score', 0)
+                    if score > EXTRACTOR_MIN_SCORE:
+                        answer = res.get('answer', '').strip()
+                        if answer and len(answer) > 20:
+                            all_answers.append({
+                                'text': answer,
+                                'score': score,
+                                'relevance': _score_text_relevance(answer, title),
+                                'start': res.get('start', 0),
+                            })
+            
+            final_results[i] = _aggregate_answers(all_answers, title, meta['content'])
             
             if (i + 1) % 10 == 0:
-                logger.info(f"Extracted content from {i + 1}/{batch_size} articles")
-                
-        except Exception as e:
-            logger.error(f"Error extracting content for article {i}: {e}")
-            results.append(content[:1000] if content else "")
-    
-    logger.info(f"Batch content extraction completed: {batch_size} articles processed")
-    return results
+                logger.info(f"Processed {i + 1}/{batch_size} articles")
+
+        logger.info(f"Batch content extraction completed: {batch_size} articles processed")
+        return final_results
+        
+    except Exception as e:
+        logger.error(f"Batch extraction failed completely: {e}")
+        # Fallback to sequential processing or simple fallback
+        results = []
+        for title, content in zip(titles, contents):
+             results.append(_fallback_extraction(title, content))
+        return results
 
 
 # Alternative: Sentence Transformer based extraction for semantic similarity

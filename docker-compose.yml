@@ -392,7 +392,7 @@ services:
       KAFKA_GROUP_ID: gdelt-silver-group
       ENRICHED_FILE: /data/enriched_events.jsonl
       AGGREGATES_FILE: /data/country_aggregates.jsonl
-      FIRECRAWL_URL: http://firecrawl-api:3002
+      FIRECRAWL_URL: http://52.154.71.229:3002
       SCRAPE_TIMEOUT: 60
       SCRAPE_CACHE_DIR: /data/cache
       SKIP_SCRAPING: 'false'
@@ -562,16 +562,16 @@ services:
   # COMMENTED OUT OLD DEFINITIONS
   # ===========================================
   
-  playwright-service:
-    build: firecrawl-webscraper/apps/playwright-service-ts
-    environment:
-      PORT: 3001
-      PROXY_SERVER: ${PROXY_SERVER}
-      PROXY_USERNAME: ${PROXY_USERNAME}
-      PROXY_PASSWORD: ${PROXY_PASSWORD}
-      BLOCK_MEDIA: ${BLOCK_MEDIA}
-    networks:
-      - backend
+  # playwright-service:
+  #   build: firecrawl-webscraper/apps/playwright-service-ts
+  #   environment:
+  #     PORT: 3001
+  #     PROXY_SERVER: ${PROXY_SERVER}
+  #     PROXY_USERNAME: ${PROXY_USERNAME}
+  #     PROXY_PASSWORD: ${PROXY_PASSWORD}
+  #     BLOCK_MEDIA: ${BLOCK_MEDIA}
+  #   networks:
+  #     - backend
   
   # firecrawl-api:
   #   <<: *common-service
@@ -597,31 +597,31 @@ services:
   #     - "${PORT:-3002}:${INTERNAL_PORT:-3002}"
   #   command: node dist/src/harness.js --start-docker
 
-  redis:
-    image: redis:alpine
-    networks:
-      - backend
-      - kafka-network
-    command: redis-server --bind 0.0.0.0
-    ports:
-      - "6379:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+  # redis:
+  #   image: redis:alpine
+  #   networks:
+  #     - backend
+  #     - kafka-network
+  #   command: redis-server --bind 0.0.0.0
+  #   ports:
+  #     - "6379:6379"
+  #   healthcheck:
+  #     test: ["CMD", "redis-cli", "ping"]
+  #     interval: 10s
+  #     timeout: 5s
+  #     retries: 5
 
-  nuq-postgres:
-    build: firecrawl-webscraper/apps/nuq-postgres
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: postgres
-    networks:
-      - backend
-      - kafka-network
-    ports:
-      - "5433:5432"
+  # nuq-postgres:
+  #   build: firecrawl-webscraper/apps/nuq-postgres
+  #   environment:
+  #     POSTGRES_USER: postgres
+  #     POSTGRES_PASSWORD: postgres
+  #     POSTGRES_DB: postgres
+  #   networks:
+  #     - backend
+  #     - kafka-network
+  #   ports:
+  #     - "5433:5432"
   
   # bronze-layer:
   #       build:
