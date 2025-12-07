@@ -38,11 +38,11 @@ async def get_langchain_tools():
     try:
         # Connect to your FastMCP server as an MCP server
         mcp_client = MultiServerMCPClient({
-        "pathway": {
-            "url": "http://localhost:8123/mcp",
-            "transport": "streamable_http"
+            "pathway": {
+                "url": PATHWAY_MCP_URL,
+                "transport": "streamable_http"
             }
-            })
+        })
         tools = await mcp_client.get_tools()
         for t in tools:
             metrics[t.name] = Counter(f"tool_{t.name}_calls", f"Number of calls to tool {t.name}")

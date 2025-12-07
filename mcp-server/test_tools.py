@@ -42,4 +42,16 @@ async def main():
         print("\n=== get_olhc_and_prediction ===")
         print(res_olhc)
 
+        #5) Test search_filings
+        res_filings = await client.call_tool(
+            name="search_filings",
+            arguments={
+                "query": "revenue growth",
+                "k": 5,
+                "metadata_filter": "stock == 'META'"
+            },
+        )
+        print("\n=== search_filings ===")
+        print(res_filings)
+
 asyncio.run(main())

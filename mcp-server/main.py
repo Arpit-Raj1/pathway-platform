@@ -5,6 +5,7 @@ from typing import Optional
 import pathway as pw
 from pathway.xpacks.llm.mcp_server import McpServable, McpServer, PathwayMcp
 from schemas.enriched_schema import EnrichedSchema
+from schemas.filings_schema import FilingSearchSchema
 from search_tool import web_search
 
 logging.basicConfig(
@@ -22,6 +23,13 @@ VECTOR_STORE_URL = f"http://{VECTOR_STORE_HOST}:{VECTOR_STORE_PORT}"
 SOCIAL_VECTOR_STORE_HOST = os.environ.get('SOCIAL_VECTOR_STORE_HOST', 'localhost')
 SOCIAL_VECTOR_STORE_PORT = int(os.environ.get('SOCIAL_VECTOR_STORE_PORT', 8766))
 SOCIAL_VECTOR_STORE_URL = f"http://{SOCIAL_VECTOR_STORE_HOST}:{SOCIAL_VECTOR_STORE_PORT}"
+
+# filing vector store configuration
+FILING_VECTOR_STORE_HOST = os.environ.get('FILING_VECTOR_STORE_HOST', 'localhost')
+FILING_VECTOR_STORE_PORT = int(os.environ.get('FILING_VECTOR_STORE_PORT', 8767))
+FILING_VECTOR_STORE_URL = f"http://{FILING_VECTOR_STORE_HOST}:{FILING_VECTOR_STORE_PORT}"
+FILING_SIMILARITY_THRESHOLD = float(os.environ.get('FILING_SIMILARITY_THRESHOLD', 0.3))
+
 
 # Similarity threshold for semantic search results (0.0 to 1.0)
 # Results below this threshold are filtered out when using semantic search fallback
@@ -155,6 +163,32 @@ def query_social_vector_store(query: str, k: int = 5, metadata_filter: Optional[
         logger.error(f"Error querying social vector store: {e}")
         return []
 
+def query_filing_vector_store(query: str, k: int = 5, metadata_filter: Optional[str] = None) -> list:
+    """
+    Query the Filing Pathway Vector Store for relevant filings using semantic search.
+    
+    Args:
+        query: Text query for similarity search
+        k: Number of results to return
+        metadata_filter: Optional JMESPath filter expression
+    Returns:
+        List of matching documents with text, metadata, and distance scores
+    """
+    payload = {"query": query, "k": k}
+    if metadata_filter:
+        payload["metadata_filter"] = metadata_filter
+    
+    try:
+        response = requests.post(
+            f"{FILING_VECTOR_STORE_URL}/v1/retrieve",
+            json=payload,
+            timeout=30
+        )
+        response.raise_for_status()
+        return response.json()
+    except Exception as e:
+        logger.error(f"Error querying filing vector store: {e}")
+        return []
 
 def query_social_vector_store_with_filter(k: int = 5, metadata_filter: Optional[str] = None) -> list:
     """
@@ -505,6 +539,113 @@ class StockDataTool(McpServable):
         return input_from_client.select(
             result=fetch_social(pw.this.ticker, pw.this.k)
         )
+    
+    # search filings
+    def search_filings(self, input_from_client: pw.Table) -> pw.Table:
+        """
+        Search NSE filings using semantic search.
+        
+        Supports filtering by:
+        - stock: Filter by stock symbol (e.g., "ADANIENT")
+        - filing_type: Filter by type (e.g., "Annual", "Quarterly")
+        
+        Note: Date range filtering uses contains() not >= or <=
+        Example: contains(date, `2024`) for year filtering
+        """
+        @pw.udf
+        def do_search(query: str, k: int, metadata_filter: str | None) -> str:            
+            if not query:
+                return "No query provided"
+            
+            logger.info(f"Searching filings: query='{query}', k={k}, filter='{metadata_filter}'")
+            
+            # Query the filing vector store
+            results = query_filing_vector_store(
+                query=query,
+                k=k,
+                metadata_filter=metadata_filter
+            )
+            
+            if not results:
+                filter_desc = f" with filter: {metadata_filter}" if metadata_filter else ""
+                return f"No filings found for query '{query}'{filter_desc}"
+            
+            # Filter by similarity threshold
+            filtered_results = []
+            for result in results:
+                if isinstance(result, dict):
+                    distance = result.get('dist', result.get('distance', None))
+                    if distance is not None:
+                        similarity = max(0, 1 - (distance / 2))
+                        if similarity >= FILING_SIMILARITY_THRESHOLD:
+                            result['_similarity'] = similarity
+                            filtered_results.append(result)
+                    else:
+                        filtered_results.append(result)
+                else:
+                    filtered_results.append(result)
+            
+            results = filtered_results
+            
+            if not results:
+                return f"No filings found for query '{query}' above similarity threshold ({FILING_SIMILARITY_THRESHOLD})"
+            
+            # Deduplicate
+            results = deduplicate_results(results)
+            
+            # Format results
+            formatted = [f"Filing Search Results\n Query: {query}\n Found {len(results)} filings\n"]
+            
+            for i, result in enumerate(results, 1):
+                if isinstance(result, dict):
+                    metadata = result.get('metadata', {})
+                    if not metadata:
+                        metadata = result
+                    
+                    # Get similarity score
+                    similarity = result.get('_similarity')
+                    if similarity is None:
+                        distance = result.get('dist', result.get('distance', None))
+                        if distance is not None:
+                            similarity = max(0, 1 - (distance / 2))
+                    similarity_str = f"{similarity:.3f}" if similarity else "N/A"
+                    
+                    # Extract filing metadata
+                    stock_symbol = metadata.get('stock', 'N/A')
+                    filing_id = metadata.get('filing_id', 'N/A')
+                    date = metadata.get('date', 'N/A')
+                    f_type = metadata.get('filing_type', 'N/A')
+                    source_pdf = metadata.get('source_pdf', 'N/A')
+                    categories = metadata.get('categories', '[]')
+                    
+                    # 1. Retrieve the Full JSON Data from metadata
+                    full_data = metadata.get('full_data', {})
+                    import json
+                    # Pretty print the JSON data so it's readable
+                    full_data_str = json.dumps(full_data, indent=2) if full_data else "N/A"
+
+                    # Get text content
+                    text = result.get('text', '') 
+                    
+                    formatted.append(
+                        f"[{i}]Filing: {stock_symbol} - {f_type}\n"
+                        f"     Filing ID: {filing_id}\n"
+                        f"     Date: {date}\n"
+                        f"     Categories: {categories}\n"
+                        f"     Source: {source_pdf}\n"
+                        f"     Similarity: {similarity_str}\n"
+                        f"     Search Context: {text}\n"
+                        f"     === STRUCTURED DATA ===\n{full_data_str}"
+                    )
+                else:
+                    formatted.append(f"[{i}] {str(result)}")
+            
+            return "\n\n".join(formatted)
+
+        return input_from_client.select(
+            result=do_search(pw.this.query, pw.this.k, pw.this.metadata_filter)
+        )
+
 
     def get_web(self, input_from_client: pw.Table) -> pw.Table:
         @pw.udf
@@ -515,11 +656,11 @@ class StockDataTool(McpServable):
             result=call_web_search(pw.this.query, pw.this.k))
     
     def register_mcp(self, server: McpServer):
-        server.tool(
-            "get_olhc_and_prediction",
-            request_handler=self.get_olhc_and_prediction,
-            schema=RequestSchema,
-        )
+        #server.tool(
+        #   "get_olhc_and_prediction",
+        #   request_handler=self.get_olhc_and_prediction,
+        #   schema=RequestSchema,
+        #)
         
         server.tool(
             "get_news",
@@ -536,12 +677,16 @@ class StockDataTool(McpServable):
             request_handler=self.get_web,
             schema=WebRequestSchema,
         )
+        server.tool(
+            "search_filings",
+            request_handler=self.search_filings,
+            schema=FilingSearchSchema,
+        )
         
     
 
 pathway_mcp_server = PathwayMcp(
     name="Pathway MCP Server",
-    transport="streamable-http",
     host="0.0.0.0",
     port=8123,
     serve=[StockDataTool()],

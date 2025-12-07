@@ -1,5 +1,25 @@
+# Core Pipeline
 pathway
+pathway[xpack-llm-docs]
 openai
+
+# Kafka
+confluent-kafka
+
+# Advanced PDF Processing (DoclingParser)
+docling
 pdf2image
 unstructured
-pathway[xpack-llm-docs]
+
+# Web Scraping
+curl-cffi
+beautifulsoup4
+
+# Data Processing
+pandas
+pyyaml
+rapidfuzz
+
+# Utilities
+requests
+python-dotenv
