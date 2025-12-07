@@ -189,8 +189,8 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
-      #news-gold-pipeline:
-      #  condition: service_healthy
+      news-gold-pipeline:
+        condition: service_healthy
     environment:
       KAFKA_BROKER: kafka:9092
       VECTOR_STORE_HOST: gdelt-gold-pipeline
@@ -292,24 +292,24 @@ services:
   #    REDIS_HOST_PORT: 6379
   #    MONGODB_URI: ${HIST_MONGODB_URI}
 
-  # stock-gold-tier-pipeline:
-  #  build: ./stock-data-pipelines/gold-tier-pipeline/
-  #  networks:
-  #   - kafka-network
-  #  depends_on:
-  #   kafka: 
-  #    condition: service_healthy
-  #  environment:
-  #   KAFKA_BROKER: kafka:9092
-  #   NVIDIA_VISIBLE_DEVICES: all
-  #   NVIDIA_DRIVER_CAPABILITIES: compute,utility
-  #  deploy:
-  #    resources:
-  #      reservations:
-  #        devices:
-  #          - driver: nvidia
-  #            count: 1          
-  #            capabilities: [gpu]
+  stock-gold-tier-pipeline:
+   build: ./stock-data-pipelines/gold-tier-pipeline/
+   networks:
+    - kafka-network
+   depends_on:
+    kafka: 
+     condition: service_healthy
+   environment:
+    KAFKA_BROKER: kafka:9092
+    NVIDIA_VISIBLE_DEVICES: all
+    NVIDIA_DRIVER_CAPABILITIES: compute,utility
+   deploy:
+     resources:
+       reservations:
+         devices:
+           - driver: nvidia
+             count: 1          
+             capabilities: [gpu]
   
   stock-api:
    build: ./stock-data-pipelines/backtesting-python
@@ -412,62 +412,151 @@ services:
       - observability-network
     restart: unless-stopped
 
-  # Pathway Vector Store for News Pipeline (replaces Qdrant)
-  # news-gold-pipeline:
-  #   build:
-  #     context: ./news-data-pipeline
-  #     dockerfile: Dockerfile.gold
-  #   container_name: gdelt-gold-pipeline
-  #   ports:
-  #     - "8765:8765"
-  #     - "8013:8013"  # Prometheus metrics
-  #   depends_on:
-  #     kafka:
-  #       condition: service_healthy
-  #     news-silver-pipeline:
-  #       condition: service_started
-  #   environment:
-  #     KAFKA_BROKER: kafka:9092
-  #     ENRICHED_GDELT_TOPIC: enriched_gdelt_events
-  #     GOLD_OUTPUT_TOPIC: NEWS-GOLD-TIER
-  #     KAFKA_GROUP_ID: gdelt-gold-group
-  #     VECTOR_STORE_HOST: 0.0.0.0
-  #     VECTOR_STORE_PORT: 8765
-  #     EMBEDDING_MODEL: sentence-transformers/all-MiniLM-L6-v2
-  #     # IMPORTANT: Use separate directory for vector store persistence
-  #     # Do NOT use /data/cache as that contains scrape cache files
-  #     VECTOR_STORE_CACHE_DIR: /data/vector_cache
-  #     BATCH_FLUSH_INTERVAL_MS: '5000'
-  #     GOLD_PROMETHEUS_METRICS_PORT: 8013
-  #     # Historical data settings
-  #     HISTORICAL_DATA_ENABLED: ${HISTORICAL_DATA_ENABLED:-true}
-  #     HISTORICAL_DATA_GDRIVE_URL: ${HISTORICAL_DATA_GDRIVE_URL}
-  #     HISTORICAL_DATA_DOWNLOAD_DIR: /data/historical_data
-  #     HISTORICAL_DATA_FORCE_REDOWNLOAD: ${HISTORICAL_DATA_FORCE_REDOWNLOAD:-false}
-  #     HISTORICAL_DATA_MONTHS: ${HISTORICAL_DATA_MONTHS}
-  #     HISTORICAL_DATA_MAX_FILES: ${HISTORICAL_DATA_MAX_FILES:-0}
-  #     HISTORICAL_DATA_DAYS: ${HISTORICAL_DATA_DAYS:-0}  # Number of recent days to load (0=all data, 5=last 5 days)
-  #     HISTORICAL_DATA_COMPANY_ONLY: ${HISTORICAL_DATA_COMPANY_ONLY:-false}  # Filter to company mentions only
-  #     # Environment mode (dev/prod)
-  #     ENVIRONMENT: ${ENVIRONMENT:-dev}
-  #     # Local persistence for dev mode
-  #     LOCAL_SNAPSHOT_DIR: /data/snapshots
-  #     LOCAL_VECTOR_DIR: /data/vectors
-  #   command: python gold_pipeline.py
-  #   volumes:
-  #     - ./data:/data
-  #   networks:
-  #     - kafka-network
-  #     - mcp-network
-  #     - gdelt-shared-network
-  #     - observability-network
-  #   restart: unless-stopped
-  #   healthcheck:
-  #     test: ["CMD-SHELL", "curl -f http://localhost:8765/v1/statistics || exit 1"]
-  #     interval: 30s
-  #     timeout: 10s
-  #     retries: 5
-  #     start_period: 60s
+  #Pathway Vector Store for News Pipeline (replaces Qdrant)
+  news-gold-pipeline:
+    build:
+      context: ./news-data-pipeline
+      dockerfile: Dockerfile.gold
+    container_name: gdelt-gold-pipeline
+    ports:
+      - "8765:8765"
+      - "8013:8013"  # Prometheus metrics
+    depends_on:
+      kafka:
+        condition: service_healthy
+      news-silver-pipeline:
+        condition: service_started
+    environment:
+      KAFKA_BROKER: kafka:9092
+      ENRICHED_GDELT_TOPIC: enriched_gdelt_events
+      GOLD_OUTPUT_TOPIC: NEWS-GOLD-TIER
+      KAFKA_GROUP_ID: gdelt-gold-group
+      VECTOR_STORE_HOST: 0.0.0.0
+      VECTOR_STORE_PORT: 8765
+      EMBEDDING_MODEL: sentence-transformers/all-MiniLM-L6-v2
+      # IMPORTANT: Use separate directory for vector store persistence
+      # Do NOT use /data/cache as that contains scrape cache files
+      VECTOR_STORE_CACHE_DIR: /data/vector_cache
+      BATCH_FLUSH_INTERVAL_MS: '5000'
+      GOLD_PROMETHEUS_METRICS_PORT: 8013
+      # Historical data settings
+      HISTORICAL_DATA_ENABLED: ${HISTORICAL_DATA_ENABLED:-true}
+      HISTORICAL_DATA_GDRIVE_URL: ${HISTORICAL_DATA_GDRIVE_URL}
+      HISTORICAL_DATA_DOWNLOAD_DIR: /data/historical_data
+      HISTORICAL_DATA_FORCE_REDOWNLOAD: ${HISTORICAL_DATA_FORCE_REDOWNLOAD:-false}
+      HISTORICAL_DATA_MONTHS: ${HISTORICAL_DATA_MONTHS}
+      HISTORICAL_DATA_MAX_FILES: ${HISTORICAL_DATA_MAX_FILES:-0}
+      HISTORICAL_DATA_DAYS: ${HISTORICAL_DATA_DAYS:-0}  # Number of recent days to load (0=all data, 5=last 5 days)
+      HISTORICAL_DATA_COMPANY_ONLY: ${HISTORICAL_DATA_COMPANY_ONLY:-false}  # Filter to company mentions only
+      # Environment mode (dev/prod)
+      ENVIRONMENT: ${ENVIRONMENT:-dev}
+      # Local persistence for dev mode
+      LOCAL_SNAPSHOT_DIR: /data/snapshots
+      LOCAL_VECTOR_DIR: /data/vectors
+    command: python gold_pipeline.py
+    volumes:
+      - ./data:/data
+    networks:
+      - kafka-network
+      - mcp-network
+      - gdelt-shared-network
+      - observability-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8765/v1/statistics || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  init-filings-topics:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: init-filings-topics
+    depends_on:
+      kafka:
+        condition: service_healthy
+    volumes:
+      - ./filings-pipeline/create_topics.sh:/create_topics.sh
+    command: >
+      bash -c "chmod +x /create_topics.sh && /create_topics.sh"
+    environment:
+      KAFKA_BROKER: kafka:9092
+    networks:
+      - kafka-network
+
+  # AI Processor: Processes raw filings using Docling + GPT-4 for extraction
+  pathway-filings-processor:
+    build: ./filings-pipeline
+    container_name: pathway-filings-processor
+    depends_on:
+      kafka:
+        condition: service_healthy
+      init-filings-topics:
+        condition: service_completed_successfully
+    environment:
+      - KAFKA_BROKER=kafka:9092
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - PATHWAY_LICENSE_KEY=${PATHWAY_LICENSE_KEY}
+    volumes:
+      - ./filings-pipeline/pathway_cache:/app/pathway_cache
+      - ./filings-pipeline/data:/app/data
+    command: python pathway_processor.py --config config/config.yaml
+    networks:
+      - kafka-network
+      - observability-network
+    restart: unless-stopped
+
+  # RAG API: Semantic search over processed filings
+  pathway-filings-rag:
+    build: ./filings-pipeline
+    container_name: pathway-filings-rag
+    depends_on:
+      - pathway-filings-processor
+    ports:
+      - "8767:8767"
+    environment:
+      - KAFKA_BROKER=kafka:9092
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - PATHWAY_LICENSE_KEY=${PATHWAY_LICENSE_KEY}
+    volumes:
+      - ./filings-pipeline/pathway_cache:/app/pathway_cache
+      - ./filings-pipeline/pathway_state:/app/pathway_state
+      - ./filings-pipeline/data:/app/data
+    command: python pathway_rag.py --config config/config.yaml --port 8767
+    networks:
+      - kafka-network
+      - mcp-network
+      - observability-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8767/v1/statistics || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # NSE Fetcher: Fetches filings from NSE every hour
+  nse-filings-fetcher:
+    build: ./filings-pipeline
+    container_name: nse-filings-fetcher
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      - KAFKA_BROKER=kafka:9092
+    volumes:
+      - ./filings-pipeline/data:/app/data
+    command: >
+      bash -c "while true; do
+        echo '=== Starting Hourly NSE Filings Fetch (Today Only) ===';
+        python nse_fetcher.py --from-today;
+        echo '=== Fetch Complete. Next run in 1 hour... ===';
+        sleep 3600;
+      done"
+    networks:
+      - kafka-network
+      - observability-network
+    restart: unless-stopped
 
   # ===========================================
   # COMMENTED OUT OLD DEFINITIONS
@@ -686,93 +775,4 @@ services:
   #     KITE_ACCESS_TOKEN: ${KITE_ACCESS_TOKEN}
   #     HIST_MONGODB_URI: ${HIST_MONGODB_URI}
   #   networks:
-  #     - backend 
-  
-  init-filings-topics:
-    image: confluentinc/cp-kafka:7.5.0
-    container_name: init-filings-topics
-    depends_on:
-      kafka:
-        condition: service_healthy
-    volumes:
-      - ./filings-pipeline/create_topics.sh:/create_topics.sh
-    command: >
-      bash -c "chmod +x /create_topics.sh && /create_topics.sh"
-    environment:
-      KAFKA_BROKER: kafka:9092
-    networks:
-      - kafka-network
-
-  # AI Processor: Processes raw filings using Docling + GPT-4 for extraction
-  pathway-filings-processor:
-    build: ./filings-pipeline
-    container_name: pathway-filings-processor
-    depends_on:
-      kafka:
-        condition: service_healthy
-      init-filings-topics:
-        condition: service_completed_successfully
-    environment:
-      - KAFKA_BROKER=kafka:9092
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
-      - PATHWAY_LICENSE_KEY=${PATHWAY_LICENSE_KEY}
-    volumes:
-      - ./filings-pipeline/pathway_cache:/app/pathway_cache
-      - ./filings-pipeline/data:/app/data
-    command: python pathway_processor.py --config config/config.yaml
-    networks:
-      - kafka-network
-      - observability-network
-    restart: unless-stopped
-
-  # RAG API: Semantic search over processed filings
-  pathway-filings-rag:
-    build: ./filings-pipeline
-    container_name: pathway-filings-rag
-    depends_on:
-      - pathway-filings-processor
-    ports:
-      - "8767:8767"
-    environment:
-      - KAFKA_BROKER=kafka:9092
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
-      - PATHWAY_LICENSE_KEY=${PATHWAY_LICENSE_KEY}
-    volumes:
-      - ./filings-pipeline/pathway_cache:/app/pathway_cache
-      - ./filings-pipeline/pathway_state:/app/pathway_state
-      - ./filings-pipeline/data:/app/data
-    command: python pathway_rag.py --config config/config.yaml --port 8767
-    networks:
-      - kafka-network
-      - mcp-network
-      - observability-network
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8767/v1/statistics || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
-      start_period: 60s
-
-  # NSE Fetcher: Fetches filings from NSE every hour
-  nse-filings-fetcher:
-    build: ./filings-pipeline
-    container_name: nse-filings-fetcher
-    depends_on:
-      kafka:
-        condition: service_healthy
-    environment:
-      - KAFKA_BROKER=kafka:9092
-    volumes:
-      - ./filings-pipeline/data:/app/data
-    command: >
-      bash -c "while true; do
-        echo '=== Starting Hourly NSE Filings Fetch (Today Only) ===';
-        python nse_fetcher.py --from-today;
-        echo '=== Fetch Complete. Next run in 1 hour... ===';
-        sleep 3600;
-      done"
-    networks:
-      - kafka-network
-      - observability-network
-    restart: unless-stopped
+  #     - backend

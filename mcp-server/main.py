@@ -656,11 +656,11 @@ class StockDataTool(McpServable):
             result=call_web_search(pw.this.query, pw.this.k))
     
     def register_mcp(self, server: McpServer):
-        #server.tool(
-        #   "get_olhc_and_prediction",
-        #   request_handler=self.get_olhc_and_prediction,
-        #   schema=RequestSchema,
-        #)
+        server.tool(
+          "get_olhc_and_prediction",
+          request_handler=self.get_olhc_and_prediction,
+          schema=RequestSchema,
+        )
         
         server.tool(
             "get_news",
