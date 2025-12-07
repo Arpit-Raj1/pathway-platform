@@ -2,8 +2,8 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   annotations:
-    kompose.cmd: kompose convert
-    kompose.version: 1.34.0 (cbf2835db)
+    kompose.cmd: kompose convert -o k8s
+    kompose.version: 1.36.0 (HEAD)
   labels:
     io.kompose.service: news-bronze-pipeline
   name: news-bronze-pipeline
@@ -17,8 +17,8 @@ spec:
   template:
     metadata:
       annotations:
-        kompose.cmd: kompose convert
-        kompose.version: 1.34.0 (cbf2835db)
+        kompose.cmd: kompose convert -o k8s
+        kompose.version: 1.36.0 (HEAD)
       labels:
         io.kompose.service: news-bronze-pipeline
     spec:
@@ -27,8 +27,12 @@ spec:
             - python
             - bronze_pipeline.py
           env:
+            - name: BRONZE_PROMETHEUS_METRICS_PORT
+              value: "8011"
             - name: KAFKA_BROKER
               value: kafka:9092
+            - name: KAFKA_GROUP_ID
+              value: gdelt-bronze-group
             - name: OUTPUT_FILE
               value: /data/processed_events.jsonl
             - name: PROCESSED_GDELT_TOPIC
@@ -37,6 +41,9 @@ spec:
               value: raw_gdelt_events
           image: news-bronze-pipeline
           name: gdelt-bronze-pipeline
+          ports:
+            - containerPort: 8011
+              protocol: TCP
           volumeMounts:
             - mountPath: /data
               name: news-bronze-pipeline-cm0

@@ -74,8 +74,8 @@ services:
       KAFKA_PROCESS_ROLES: 'broker,controller'
       KAFKA_CONTROLLER_QUORUM_VOTERS: '1@kafka:9093'
       KAFKA_LISTENERS: 'PLAINTEXT://kafka:9092,CONTROLLER://kafka:9093,PLAINTEXT_HOST://0.0.0.0:29092'
-      # KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://10.77.149.33:9092,PLAINTEXT_HOST://localhost:29092'
-      KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092' #Uncomment for using kafka host in docker network
+      KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://10.77.149.33:9092,PLAINTEXT_HOST://localhost:29092'
+      # KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092' #Uncomment for using kafka host in docker network
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT'
       KAFKA_INTER_BROKER_LISTENER_NAME: 'PLAINTEXT'
       KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER'
@@ -606,38 +606,38 @@ services:
         command: python social-media-web-scrapping/gold_layer.py
 
   # # # Pathway Vector Store Pipeline (replaces Qdrant)
-  # pathway-vector-pipeline:
-  #       build:
-  #         context: ./social-media-web-scrapping
-  #         dockerfile: Dockerfile.vector
-  #       container_name: pathway-vector-ingestion-pipeline
-  #       networks:
-  #           - kafka-network
-  #       ports:
-  #           - '8766:8766'
-  #       environment:
-  #           - KAFKA_BROKER=kafka:9092
-  #           - GOLD_SECTOR_TOPIC=gold_sector_analytics
-  #           - VECTOR_STORE_HOST=0.0.0.0
-  #           - VECTOR_STORE_PORT=8766
-  #           - EMBEDDING_MODEL=all-MiniLM-L6-v2
-  #           - CACHE_DIR=/app/cache
-  #       volumes:
-  #           - ./:/app:cached,z
-  #           - ./social-media-web-scrapping/pathway-cache:/app/cache
-  #       depends_on:
-  #           kafka:
-  #               condition: service_healthy
-  #           gold-layer:
-  #               condition: service_started
-  #       restart: unless-stopped
-  #       command: python social-media-web-scrapping/pathway_vector_pipeline.py
-  #       healthcheck:
-  #           test: ['CMD-SHELL', 'curl -f http://localhost:8766/v1/statistics || exit 1']
-  #           interval: 30s
-  #           timeout: 10s
-  #           retries: 5
-  #           start_period: 60s
+  pathway-vector-pipeline:
+        build:
+          context: ./social-media-web-scrapping
+          dockerfile: Dockerfile.vector
+        container_name: pathway-vector-ingestion-pipeline
+        networks:
+            - kafka-network
+        ports:
+            - '8766:8766'
+        environment:
+            - KAFKA_BROKER=kafka:9092
+            - GOLD_SECTOR_TOPIC=gold_sector_analytics
+            - VECTOR_STORE_HOST=0.0.0.0
+            - VECTOR_STORE_PORT=8766
+            - EMBEDDING_MODEL=all-MiniLM-L6-v2
+            - CACHE_DIR=/app/cache
+        volumes:
+            - ./:/app:cached,z
+            - ./social-media-web-scrapping/pathway-cache:/app/cache
+        depends_on:
+            kafka:
+                condition: service_healthy
+            gold-layer:
+                condition: service_started
+        restart: unless-stopped
+        command: python social-media-web-scrapping/pathway_vector_pipeline.py
+        healthcheck:
+            test: ['CMD-SHELL', 'curl -f http://localhost:8766/v1/statistics || exit 1']
+            interval: 30s
+            timeout: 10s
+            retries: 5
+            start_period: 60s
 
   # client-backend:
   #   build:

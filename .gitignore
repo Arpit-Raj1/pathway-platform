@@ -3,6 +3,7 @@
 **/*.pyc
 **/*.pyo
 **/*.log
+**/.venv
 
 .DS_Store
 .vscode/
@@ -11,6 +12,6 @@
 
 data/
 social-media-web-scrapping/pathway-cache/
-k8s/
 tradekit_rust/rootfs.ext4
 tradekit_rust/vm.log
+dedup_state.json
