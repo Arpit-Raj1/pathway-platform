@@ -61,7 +61,7 @@ gcs:
   # Enable/disable GCS persistence (set via GCS_ENABLED env var or auto-enabled in prod)
   enabled: false
   # GCS bucket name for storing vectors and snapshots
-  bucket_name: "pathway-velora"
+  bucket_name: ""
   # Prefix for individual document storage (organized by date: YYYY/MM/DD/)
   vector_prefix: "pathway-vectors/"
   # Prefix for periodic JSON snapshots
