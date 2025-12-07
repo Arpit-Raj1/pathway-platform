@@ -3,18 +3,29 @@ import sys
 import os
 import json
 import subprocess
+import struct
 
 # --- CONFIG ---
 VMADDR_CID_ANY = -1
 PORT = 5000
 DELIMITER = b"__END__"
+MOUNT_POINT = "/mnt/deps"
 
+# We inject the NumpyEncoder directly into the runner script
 RUNNER_SCRIPT = r"""
 import sys
 import json
 import os
 import traceback
 import importlib.util
+import numpy as np
+
+# --- 1. Custom Encoder for Rust/NumPy Data ---
+class NumpyEncoder(json.JSONEncoder):
+    def default(self, obj):
+        if isinstance(obj, np.ndarray):
+            return obj.tolist()
+        return super().default(obj)
 
 def load_strategy(path):
     spec = importlib.util.spec_from_file_location("user_module", path)
@@ -27,7 +38,6 @@ def main():
         try:
             from tradekit_rust import BacktestEngine
         except ImportError:
-            # For debugging: print where we looked for the module
             print(json.dumps({
                 "status": "error", 
                 "error": f"Rust Engine not found. PYTHONPATH is: {sys.path}"
@@ -38,11 +48,10 @@ def main():
         strategy_instance = StrategyClass()
         data_path = os.getenv("DATA_PATH", "/code/historical_data")
         
-        # Run Engine
         engine = BacktestEngine(strategy_instance, 30, data_path, 0.0)
         report = engine.run()
 
-        print(json.dumps({"status": "success", "report": report}))
+        print(json.dumps({"status": "success", "report": report}, cls=NumpyEncoder))
 
     except Exception:
         print(json.dumps({"status": "error", "error": traceback.format_exc()}))
@@ -51,13 +60,30 @@ if __name__ == "__main__":
     main()
 """
 
+def mount_dependencies():
+    dep_dev = "/dev/vdb"
+    
+    if os.path.exists(dep_dev):
+        print(f"Found dependency drive at {dep_dev}. Mounting...")
+        os.makedirs(MOUNT_POINT, exist_ok=True)
+        try:
+            # Mount read-only
+            subprocess.run(["mount", "-t", "ext4", dep_dev, MOUNT_POINT, "-o", "ro"], check=True)
+            print(f"Dependencies mounted at {MOUNT_POINT}")
+            return True
+        except Exception as e:
+            print(f"Failed to mount dependencies: {e}")
+            return False
+    return False
 def main():
     print(f"--- TradeKit Agent listening on VSOCK Port {PORT} ---")
+
+    has_deps = mount_dependencies()
     
     try:
         s = socket.socket(socket.AF_VSOCK, socket.SOCK_STREAM)
     except AttributeError:
-        print("Error: AF_VSOCK not supported.")
+        print("Error: AF_VSOCK not supported (Are you running in Firecracker?)")
         return
 
     s.bind((VMADDR_CID_ANY, PORT))
@@ -69,6 +95,7 @@ def main():
             print(f"Connection from Host CID: {addr[0]}")
             
             with conn:
+                # --- RECEIVE STRATEGY ---
                 full_data = b""
                 while True:
                     chunk = conn.recv(4096)
@@ -88,21 +115,22 @@ def main():
                 with open("/tmp/runner.py", "w") as f:
                     f.write(RUNNER_SCRIPT)
 
-                # --- FIX IS HERE ---
-                # 1. Try sys.executable
                 python_bin = sys.executable
+                if not python_bin: python_bin = "/usr/local/bin/python"
+
+                env_vars = os.environ.copy()
                 
-                # 2. If empty, force the standard path
-                if not python_bin:
-                    python_bin = "/usr/local/bin/python"
+                # Start with existing python path or default to /code (where your engine is)
+                python_path = "/code"
+
+                if has_deps:
+                    python_path = f"{MOUNT_POINT}:{python_path}"
                 
-                # 3. Last resort check
-                if not os.path.exists(python_bin):
-                    # Try looking in /usr/bin just in case
-                    if os.path.exists("/usr/bin/python3"):
-                        python_bin = "/usr/bin/python3"
+                env_vars["PYTHONPATH"] = python_path
                 
-                print(f"DEBUG: Using Python interpreter: '{python_bin}'")
+                print(f"DEBUG: Launching runner with PYTHONPATH={python_path}")
+                
+                print(f"DEBUG: Executing strategy...")
                 
                 try:
                     proc = subprocess.run(
@@ -110,24 +138,30 @@ def main():
                         capture_output=True,
                         text=True,
                         timeout=5*60,
-                        env={**os.environ, "PYTHONPATH": "/code"}
+                        # env={**os.environ, "PYTHONPATH": "/code"}
+                        env=env_vars
                     )
                     
                     if proc.stdout.strip():
-                        response = proc.stdout
+                        response_str = proc.stdout
                     else:
-                        response = json.dumps({
+                        # Fallback if stdout is empty but stderr has content
+                        response_str = json.dumps({
                             "status": "error", 
-                            "error": f"Runner Crashed:\nSTDERR: {proc.stderr}\nSTDOUT: {proc.stdout}"
+                            "error": f"Runner Crashed (No Output).\nSTDERR: {proc.stderr}"
                         })
 
                 except subprocess.TimeoutExpired:
-                    response = json.dumps({"status": "error", "error": "Backtest Timed Out"})
+                    response_str = json.dumps({"status": "error", "error": "Backtest Timed Out"})
                 except Exception as e:
-                    response = json.dumps({"status": "error", "error": f"Subprocess Launch Failed: {str(e)}"})
+                    response_str = json.dumps({"status": "error", "error": f"Agent Error: {str(e)}"})
 
-                print("Sending response...")
-                conn.sendall(response.encode('utf-8'))
+                print(f"Sending response ({len(response_str)} bytes)...")
+                response_bytes = response_str.encode('utf-8')
+                
+                conn.sendall(struct.pack("!I", len(response_bytes)))
+                
+                conn.sendall(response_bytes)
                 
         except Exception as e:
             print(f"Agent Loop Error: {e}")

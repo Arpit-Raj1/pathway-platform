@@ -5,9 +5,9 @@ metadata:
   namespace: default
 spec:
   selector:
-    app: api # adjust to match your api deployment's label
+    app: firecrawl-api # adjust to match your api deployment's label
   ports:
     - port: 3002
       targetPort: 3002
       protocol: TCP
-  type: ClusterIP
+  type: LoadBalancer

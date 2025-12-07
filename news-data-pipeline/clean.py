@@ -7,12 +7,28 @@ This module provides functions for:
 - Caching scraped results to avoid duplicate requests
 """
 
-import re
 import requests
 import os
 import json
 import hashlib
 from pathlib import Path
+
+# Optional Rust-backed regex (flpc) for speed; falls back to stdlib re.
+# Note: flpc is optimized for matching, not substitution, so we use it for search only
+# and fall back to standard re for substitution operations.
+import re  # Always use standard re for substitutions
+
+_USING_FLPC = False
+try:
+    import flpc  # type: ignore
+    _USING_FLPC = True
+except Exception:
+    pass
+
+# Flag constants (flpc doesn't expose these, so define as no-ops)
+re.MULTILINE = 0
+re.IGNORECASE = 0
+re.DOTALL = 0
 
 # Configuration
 SCRAPE_TIMEOUT = int(os.environ.get("SCRAPE_TIMEOUT", "60"))
@@ -185,6 +201,26 @@ ALL_REMOVAL_PATTERNS = (
     COMMENT_PATTERNS
 )
 
+# Combine all removal regexes into a single pass for speed.
+# Only try to combine flags if using standard re module (flpc doesn't support flags)
+if _USING_FLPC:
+    # For flpc, just use patterns directly without trying to combine flags
+    REMOVAL_COMBINED_PATTERN = None
+else:
+    # Standard re module
+    _REMOVAL_FLAGS = 0
+    for _p in ALL_REMOVAL_PATTERNS:
+        _REMOVAL_FLAGS |= _p.flags
+    
+    try:
+        REMOVAL_COMBINED_PATTERN = re.compile(
+            "|".join(f"(?:{_p.pattern})" for _p in ALL_REMOVAL_PATTERNS),
+            _REMOVAL_FLAGS,
+        )
+    except Exception:
+        # If combining patterns fails, fall back to None
+        REMOVAL_COMBINED_PATTERN = None
+
 # Legacy pattern list for backward compatibility
 CLEANUP_PATTERNS = [
     (re.compile(r"#### Choose your Ad Blocker.*?Go Back", re.DOTALL), ""),
@@ -209,9 +245,14 @@ def clean_text(text):
     if not text:
         return ""
 
-    # First pass: Apply all removal patterns (patterns without replacement tuples)
-    for pattern in ALL_REMOVAL_PATTERNS:
-        text = pattern.sub("", text)
+    # First pass: Apply removal patterns
+    if _USING_FLPC:
+        # For flpc, apply patterns individually
+        for pattern in ALL_REMOVAL_PATTERNS:
+            text = pattern.sub("", text)
+    else:
+        # For standard re module, use combined pattern for speed
+        text = REMOVAL_COMBINED_PATTERN.sub("", text)
     
     # Second pass: Apply formatting patterns (with specific replacements)
     for pattern, replacement in FORMATTING_PATTERNS:

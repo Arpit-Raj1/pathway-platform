@@ -65,10 +65,9 @@ async def websocket_endpoint(websocket:WebSocket):
     result = col.find_one(query)
     if result:
         user_preferences = result['preferences']
-        print(f"Received preferences for {user_id}")
+        print(f"[Chatbot]Received preferences for {user_id}")
     else:
         user_preferences = ""
-    print("User preferences : ",user_preferences)
     try:
         while True:
             chat_len+=1
@@ -97,7 +96,7 @@ async def websocket_endpoint(websocket:WebSocket):
                                                                                     
     except Exception as e:
         import traceback
-        print("Exception in generate_response:", repr(e))
+        print("[Chatbot]Exception in generate_response:", repr(e))
         traceback.print_exc()
 
  

@@ -1,11 +1,11 @@
-sudo docker build -t tradekit-guest Dockerfile.agent
+sudo docker build -t tradekit-guest .
 
 # 2. Create container and export
 id=$(sudo docker create tradekit-guest)
 sudo docker export $id > rootfs.tar
 sudo docker rm -v $id
 
-# 3. Create a 3GB empty disk (Count=3000)
+# 3. Create a 1GB empty disk (Count=3000)
 dd if=/dev/zero of=rootfs.ext4 bs=1M count=1024
 
 # 4. Format as Ext4

@@ -7,7 +7,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 #Create the model
 api_key = os.getenv("OPENAI_API_KEY")
 if not api_key:
-    print("API key has not been set")
+    print("[CHATBOT]API key has not been set")
     exit()
         
 model = ChatOpenAI(model="gpt-4.1",temperature=0.2,api_key=api_key)
@@ -36,7 +36,7 @@ async def generate_response(query:str,chat_history:str,user_preferences:str,deep
                 - Add a short disclaimer when discussing investments.
 
                 OUTPUT:
-                Provide the assistant's final response to the user.
+                Provide the assistant's final response to the user based on the query. Try to be as helpful and informative as possible.
                 '''
     result = await agent.invoke(prompt)
     return result[0]

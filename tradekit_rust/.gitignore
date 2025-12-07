@@ -1,2 +1,7 @@
 /target
 .venv/
+venv/
+temp_build/
+dep_cache/
+rootfs.ext4
+__pycache__/

@@ -2,22 +2,32 @@ import socket
 import subprocess
 import os
 import time
-import requests_unixsocket
 import json
+import struct
+import requests_unixsocket
 
-# --- CONFIG ---
 API_SOCKET = "/tmp/firecracker.socket"
-VSOCK_PATH = "/tmp/v.sock"
+VSOCK_UDS_PATH = "/tmp/v.sock"
 KERNEL_PATH = "./vmlinux.bin"
 ROOTFS_PATH = "./rootfs.ext4"
 LOG_FILE = "vm.log"
+AGENT_PORT = 5000
 
-def run_strategy(user_strategy):
-    # Cleanup
-    for path in [API_SOCKET, VSOCK_PATH]:
+def recvall(sock, n):
+    data = b''
+    while len(data) < n:
+        packet = sock.recv(n - len(data))
+        if not packet:
+            return None
+        data += packet
+    return data
+
+def run_strategy(user_strategy, log_callback, dependency_image_path=None):
+    # 1. Cleanup old sockets
+    for path in [API_SOCKET, VSOCK_UDS_PATH]:
         if os.path.exists(path): os.remove(path)
 
-    print(f"[Host] Starting Firecracker...")
+    print(f"[Host] Starting Firecracker process...")
     log_fp = open(LOG_FILE, "w")
     
     fc_proc = subprocess.Popen(
@@ -29,122 +39,139 @@ def run_strategy(user_strategy):
     client_sock = None
 
     try:
-        # --- WAIT FOR API SOCKET ---
+        # 2. Wait for Firecracker API Socket
         while not os.path.exists(API_SOCKET):
             time.sleep(0.1)
             if fc_proc.poll() is not None:
-                return {"status": "error", "type": "BootError", "message": "Firecracker process died immediately."}
+                return {"status": "error", "type": "BootError", "message": "Firecracker exited immediately. Check vm.log."}
 
         session = requests_unixsocket.Session()
         base_url = f"http+unix://{API_SOCKET.replace('/', '%2F')}"
 
-        # --- CONFIGURE VM ---
+        # 3. Configure VM via API
+        print("[Host] Configuring MicroVM...")
+        st = time.time()
         try:
+            # Basic Config
             session.put(f"{base_url}/machine-config", json={"vcpu_count": 2, "mem_size_mib": 1024, "smt": False}).raise_for_status()
             session.put(f"{base_url}/boot-source", json={"kernel_image_path": KERNEL_PATH, "boot_args": "console=ttyS0 reboot=k panic=1 pci=off init=/sbin/myinit"}).raise_for_status()
             session.put(f"{base_url}/drives/rootfs", json={"drive_id": "rootfs", "path_on_host": ROOTFS_PATH, "is_root_device": True, "is_read_only": False}).raise_for_status()
-            session.put(f"{base_url}/vsock", json={"guest_cid": 3, "uds_path": VSOCK_PATH}).raise_for_status()
+            if dependency_image_path:
+                print(f"[Host] Attaching Dependency Drive: {dependency_image_path}")
+                session.put(f"{base_url}/drives/deps", json={
+                    "drive_id": "deps",
+                    "path_on_host": dependency_image_path,
+                    "is_root_device": False,
+                    "is_read_only": True  # Safety: VM cannot corrupt the cache
+                }).raise_for_status()
+
+            # VSOCK Config (Host UDS Path)
+            session.put(f"{base_url}/vsock", json={"guest_cid": 3, "uds_path": VSOCK_UDS_PATH}).raise_for_status()
+            
+            # Boot
             session.put(f"{base_url}/actions", json={"action_type": "InstanceStart"}).raise_for_status()
         except Exception as e:
-            return {"status": "error", "type": "ConfigError", "message": str(e)}
+            return {"status": "error", "type": "ConfigError", "message": f"API Error: {str(e)}"}
 
-        # --- CONNECT TO AGENT ---
-        print("[Host] Connecting to Agent...")
+        log_callback(f"Booted Up VM in {round((time.time() - st)*1000)}ms")
+        # 4. Connect to Agent via VSOCK UDS
+        print("[Host] Connecting to Agent inside VM...")
         connected = False
-        for i in range(50):
+        while not connected:
             try:
                 client_sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                client_sock.connect(VSOCK_PATH)
-                client_sock.sendall(b"CONNECT 5000\n")
-                if b"OK" in client_sock.recv(1024):
+                client_sock.connect(VSOCK_UDS_PATH)
+                
+                # Firecracker UDS Handshake: "CONNECT <PORT>\n"
+                client_sock.sendall(f"CONNECT {AGENT_PORT}\n".encode())
+                
+                # Wait for "OK <CID>" response
+                ack = client_sock.recv(1024)
+                if b"OK" in ack:
                     connected = True
                     break
-                client_sock.close()
-                time.sleep(0.2)
+                else:
+                    client_sock.close()
             except:
                 if client_sock: client_sock.close()
                 time.sleep(0.2)
         
         if not connected:
-            return {"status": "error", "type": "ConnectionError", "message": "Could not connect to VM Agent."}
+            return {"status": "error", "type": "ConnectionError", "message": "Timed out connecting to Agent."}
 
-        # --- SEND STRATEGY ---
-        print("[Host] Sending Strategy...")
+        # 5. Send Strategy
+        print("[Host] Sending Strategy Payload...")
         # Add delimiter so Agent knows when to stop reading
         payload = user_strategy.encode() + b"__END__"
         client_sock.sendall(payload)
 
-        # --- RECEIVE RESPONSE ---
-        print("[Host] Waiting for Response...")
-        chunks = []
-        client_sock.settimeout(5) # Timeout if Agent crashes silently
-        
-        while True:
-            try:
-                chunk = client_sock.recv(4096)
-                if not chunk: break
-                chunks.append(chunk)
-            except socket.timeout:
-                return {"status": "error", "type": "Timeout", "message": "VM did not respond in time (possible crash)."}
-        
-        response_raw = b"".join(chunks).decode('utf-8', errors='ignore')
+        # 6. RECEIVE RESPONSE (The Critical Fix)
+        print("[Host] Waiting for execution result...")
+        log_callback("Executing Backtesting..")
+        client_sock.settimeout(300) # 5 Minute timeout
 
-        # --- PARSE JSON ---
-        json_start = response_raw.find('{')
-        if json_start == -1:
-            # If we got raw text back but no JSON, return that as the error
-            return {"status": "error", "type": "ProtocolError", "message": "No JSON received", "raw_output": response_raw}
-            
-        clean_json_str = response_raw[json_start:]
+        # A. Read the first 4 bytes (Length Header)
+        raw_len = recvall(client_sock, 4)
+        if not raw_len:
+            return {"status": "error", "type": "ProtocolError", "message": "Connection closed before receiving length header."}
+        
+        # Unpack big-endian unsigned int
+        msg_length = struct.unpack('!I', raw_len)[0]
+        log_callback("Backtest Completed Compiling Results..")
+        print(f"[Host] Expecting {msg_length} bytes of JSON data...")
+
+        # B. Read the exact number of bytes
+        response_bytes = recvall(client_sock, msg_length)
+        if not response_bytes:
+            return {"status": "error", "type": "ProtocolError", "message": "Connection closed while reading payload."}
+
+        # 7. Parse Result
         try:
-            res_json = json.loads(clean_json_str)
+            res_json = json.loads(response_bytes.decode('utf-8'))
+            return res_json
         except json.JSONDecodeError:
-            return {"status": "error", "type": "JSONError", "message": "Invalid JSON received"}
-
-        # --- RETURN RESULT ---
-        # If the VM said "error", we pass that through.
-        # If the VM said "success", we return the report.
-        if res_json.get('status') == 'success':
-            return {"status": "success", "report": res_json.get('report')}
-        else:
-            return {
-                "status": "error", 
-                "type": "StrategyError", 
-                "message": res_json.get('error'), 
-                "traceback": res_json.get('traceback')
-            }
+            return {"status": "error", "type": "JSONError", "message": "Invalid JSON received", "preview": str(response_bytes[:100])}
 
     except Exception as e:
         return {"status": "error", "type": "HostError", "message": str(e)}
 
     finally:
-        # Cleanup logic remains the same
-        if client_sock: 
-            try: client_sock.close() 
-            except: pass
+        # 8. Cleanup
+        if client_sock: client_sock.close()
+        
+        # Kill Firecracker
         if fc_proc.poll() is None:
             fc_proc.kill()
             fc_proc.wait()
+            
         if not log_fp.closed: log_fp.close()
+        
+        # Remove sockets
         if os.path.exists(API_SOCKET): os.remove(API_SOCKET)
-        if os.path.exists(VSOCK_PATH): os.remove(VSOCK_PATH)
+        if os.path.exists(VSOCK_UDS_PATH): os.remove(VSOCK_UDS_PATH)
 
 if __name__ == "__main__":
-    # Your broken code example
-    user_strategy = """
+    bad_strategy = """
 import random
-
-# int x = 4;  # <--- THIS IS C++, NOT PYTHON. IT WILL FAIL.
-int x = 4;
-class Strategy:
-    def __init__(self, fast=21, slow=8):
-        pass
-        
-    def step(self, h, _):
-        return 0
+this_is_syntax_error int x = 4; 
 """
-    result = run_strategy(user_strategy)
     
-    # Print the structured result
-    print("\n--- FINAL OUTPUT ---")
-    print(json.dumps(result, indent=4))
+    good_strategy = """
+import random
+import rich
+    
+class Strategy:
+    def step(self, h, _):
+        x = random.randint(0, 2) - 1
+        return x
+"""
+
+    print("--- Running Test ---")
+    from builder import create_dependency_drive
+    result = run_strategy(good_strategy, lambda x: {}, "./dep_cache/e7f4f8bd246c235418280d1f124e14f0.ext4")
+    
+    if "report" in result:
+        print("\nSuccess! Report Keys:", result["report"].keys())
+        print("Details for first stock:", list(result["report"]["details"].keys()) if "details" in result["report"] else "No details")
+    else:
+        print("\nError Result:", json.dumps(result, indent=2))

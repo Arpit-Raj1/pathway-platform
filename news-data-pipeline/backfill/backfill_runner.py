@@ -65,9 +65,9 @@ GDELT_BASE_URL = "http://data.gdeltproject.org/gdeltv2"
 GDELT_MASTER_FILE_URL = f"{GDELT_BASE_URL}/masterfilelist.txt"
 
 # Processing Settings
-MAX_WORKERS = int(os.environ.get('BACKFILL_MAX_WORKERS', '5'))
-BATCH_SIZE = int(os.environ.get('BACKFILL_BATCH_SIZE', '100'))
-FIRECRAWL_URL = os.environ.get('FIRECRAWL_URL', 'http://34.131.147.79:3002')
+MAX_WORKERS = int(os.environ.get('BACKFILL_MAX_WORKERS', '10'))
+BATCH_SIZE = int(os.environ.get('BACKFILL_BATCH_SIZE', '50'))
+FIRECRAWL_URLS = os.environ.get('FIRECRAWL_URLS', 'http://52.154.71.229:3002;http://34.131.147.79:3002')
 SKIP_SCRAPING = False
 
 # Target countries (same as main fetcher)
@@ -379,42 +379,50 @@ def process_bronze(event: Dict) -> Dict:
     }
 
 
-def scrape_article(url: str, firecrawl_url: str, timeout: int = 30) -> Tuple[str, str, List[str]]:
+def scrape_article(url: str, firecrawl_urls: List[str], timeout: int = 30) -> Tuple[str, str, List[str]]:
     """Scrape article content using Firecrawl (if available)."""
-    if not url or not firecrawl_url:
+    if not url or not firecrawl_urls:
         return "", "", []
     
-    try:
-        response = requests.post(
-            f"{firecrawl_url}/v1/scrape",
-            json={"url": url, "formats": ["markdown"]},
-            timeout=timeout
-        )
-        
-        if response.status_code == 200:
-            data = response.json()
-            if data.get("success"):
-                content = data.get("data", {})
-                title = content.get("metadata", {}).get("title", "")
-                text = content.get("markdown", "")
-                tags = content.get("metadata", {}).get("keywords", [])
-                return title, text[:5000], tags if isinstance(tags, list) else []
-    except Exception as e:
-        logger.debug(f"Scrape failed for {url}: {e}")
+    # Simple round-robin or random selection could work, but let's try one then the other
+    import random
+    # Shuffle to distribute load
+    urls_to_try = list(firecrawl_urls)
+    random.shuffle(urls_to_try)
+    
+    for firecrawl_url in urls_to_try:
+        try:
+            response = requests.post(
+                f"{firecrawl_url}/v1/scrape",
+                json={"url": url, "formats": ["markdown"]},
+                timeout=timeout
+            )
+            
+            if response.status_code == 200:
+                data = response.json()
+                if data.get("success"):
+                    content = data.get("data", {})
+                    title = content.get("metadata", {}).get("title", "")
+                    text = content.get("markdown", "")
+                    tags = content.get("metadata", {}).get("keywords", [])
+                    return title, text[:5000], tags if isinstance(tags, list) else []
+        except Exception as e:
+            logger.debug(f"Scrape failed for {url} on {firecrawl_url}: {e}")
+            continue # Try next URL
     
     return "", "", []
 
 
-def process_silver(bronze_event: Dict, skip_scraping: bool = True, firecrawl_url: str = "") -> Dict:
+def process_silver(bronze_event: Dict, skip_scraping: bool = True, firecrawl_urls: List[str] = []) -> Dict:
     """Silver tier processing: article enrichment."""
     article_title = ""
     article_context = ""
     article_tags = []
     
-    if not skip_scraping and firecrawl_url:
+    if not skip_scraping and firecrawl_urls:
         article_title, article_context, article_tags = scrape_article(
             bronze_event.get("source_url", ""),
-            firecrawl_url
+            firecrawl_urls
         )
     
     return {
@@ -488,14 +496,14 @@ class BackfillOrchestrator:
         self,
         gcs_bucket: str,
         gcs_credentials: str = "",
-        firecrawl_url: str = "",
+        firecrawl_urls: List[str] = [],
         skip_scraping: bool = True,
         max_workers: int = 5,
         batch_size: int = 100,
     ):
         self.fetcher = GDELTBackfillFetcher()
         self.gcs_client = GCSClient(gcs_bucket, gcs_credentials) if gcs_bucket else None
-        self.firecrawl_url = firecrawl_url
+        self.firecrawl_urls = firecrawl_urls
         self.skip_scraping = skip_scraping
         self.max_workers = max_workers
         self.batch_size = batch_size
@@ -538,7 +546,7 @@ class BackfillOrchestrator:
             for event in filtered_events:
                 try:
                     bronze = process_bronze(event)
-                    silver = process_silver(bronze, self.skip_scraping, self.firecrawl_url)
+                    silver = process_silver(bronze, self.skip_scraping, self.firecrawl_urls)
                     if silver.get("article_context"):
                         scrape_count += 1
                     gold = process_gold(silver)
@@ -568,7 +576,7 @@ class BackfillOrchestrator:
         logger.info(f"📋 Configuration:")
         logger.info(f"   ├─ GCS Bucket: {self.gcs_client.bucket_name if self.gcs_client else 'None'}")
         logger.info(f"   ├─ Skip Scraping: {self.skip_scraping}")
-        logger.info(f"   ├─ Firecrawl URL: {self.firecrawl_url or 'Not configured'}")
+        logger.info(f"   ├─ Firecrawl URLs: {self.firecrawl_urls or 'Not configured'}")
         logger.info(f"   ├─ Max Workers: {self.max_workers}")
         logger.info(f"   └─ Batch Size: {self.batch_size}")
         start_time = time.time()
@@ -692,7 +700,7 @@ def create_app():
         orchestrator = BackfillOrchestrator(
             gcs_bucket=GCS_BUCKET_NAME,
             gcs_credentials=GCS_CREDENTIALS,
-            firecrawl_url=FIRECRAWL_URL,
+            firecrawl_urls=FIRECRAWL_URLS,
             skip_scraping=SKIP_SCRAPING,
             max_workers=MAX_WORKERS,
             batch_size=BATCH_SIZE,
@@ -771,7 +779,7 @@ def main():
         orchestrator = BackfillOrchestrator(
             gcs_bucket=GCS_BUCKET_NAME,
             gcs_credentials=GCS_CREDENTIALS,
-            firecrawl_url=FIRECRAWL_URL,
+            firecrawl_urls=FIRECRAWL_URLS,
             skip_scraping=SKIP_SCRAPING,
             max_workers=MAX_WORKERS,
             batch_size=BATCH_SIZE,

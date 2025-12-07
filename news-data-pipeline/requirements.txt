@@ -10,6 +10,8 @@ requests>=2.31.0
 python-dotenv>=1.0.0
 pandas>=2.1.0
 pyyaml>=6.0.1
+gdown>=5.1.0  # For downloading historical data from Google Drive
+google-cloud-storage>=2.10.0  # For GCS persistence (production mode)
 
 # Embeddings for Pathway VectorStoreServer
 sentence-transformers>=2.2.0
