@@ -1,16 +1,19 @@
 """
-Read-Only Vector Store Server - Dedicated Query Serving
+Vector Store Server - Historical + Real-Time Query Serving
 
-This service provides a lightweight, read-only HTTP interface to the vector store.
-It loads the same historical data as the gold pipeline and serves queries
-without doing any data ingestion or heavy processing.
+This service provides an HTTP interface to the vector store that combines:
+1. Historical data loaded from disk (same as gold pipeline)
+2. Real-time streaming data from NEWS-GOLD-TIER Kafka topic (already processed)
+
+The gold pipeline processes raw data and writes to NEWS-GOLD-TIER.
+This server subscribes to NEWS-GOLD-TIER and ingests the pre-processed data
+alongside historical data, maintaining consistency across the vector DB.
 
 Benefits:
-- Dedicated serving process that doesn't compete with ingestion
-- No GIL contention from ML models (embedding, content extraction)
+- No ML processing (data already processed by gold pipeline)
+- Serves both historical and real-time data seamlessly
 - Can scale horizontally with multiple replicas
-- Always responsive even during heavy ingestion loads
-- Shares the same historical data as the ingestion pipeline
+- Lightweight ingestion of pre-processed data
 
 Usage:
     python vector_store_server.py
@@ -18,7 +21,9 @@ Usage:
 Environment Variables:
     VECTOR_STORE_CACHE_DIR: Path to shared cache directory (default: /data/vector_cache)
     VECTOR_STORE_HOST: Host to bind to (default: 0.0.0.0)
-    VECTOR_STORE_PORT: Port to listen on (default: 8766)
+    VECTOR_STORE_PORT: Port to listen on (default: 8765)
+    KAFKA_BROKER: Kafka broker address
+    GOLD_OUTPUT_TOPIC: Kafka topic with processed data (default: NEWS-GOLD-TIER)
     HISTORICAL_DATA_*: Same variables as gold pipeline for loading historical data
 """
 
@@ -26,6 +31,7 @@ import os
 import pathway as pw
 import logging
 import yaml
+import json
 from datetime import datetime
 from pathway.xpacks.llm.vector_store import VectorStoreServer
 from pathway.xpacks.llm import embedders
@@ -41,6 +47,18 @@ logger = logging.getLogger(__name__)
 config_path = os.path.join(os.path.dirname(__file__), 'config.yaml')
 with open(config_path, 'r') as file:
     config = yaml.safe_load(file)
+
+# Kafka settings
+rdkafka_settings = {
+    "bootstrap.servers": os.environ.get('KAFKA_BROKER', config['kafka']['broker']),
+    "security.protocol": "plaintext",
+    "group.id": os.environ.get('KAFKA_GROUP_ID', config['kafka']['group_id'] + '-vector-server'),
+    "session.timeout.ms": str(config['pipeline']['session_timeout_ms']),
+    "auto.offset.reset": "earliest",
+}
+
+GOLD_OUTPUT_TOPIC = os.environ.get('GOLD_OUTPUT_TOPIC', config['kafka']['gold_topic'])
+BATCH_FLUSH_INTERVAL_MS = int(os.environ.get('BATCH_FLUSH_INTERVAL_MS', '5000'))  # 5 seconds default
 
 # Vector Store settings - points to the same cache as the ingestion pipeline
 VECTOR_STORE_CACHE_DIR = os.environ.get(
@@ -71,12 +89,14 @@ HISTORICAL_DATA_DAYS = int(os.environ.get('HISTORICAL_DATA_DAYS', config.get('hi
 HISTORICAL_DATA_COMPANY_ONLY = True  # Filter to company mentions only
 
 logger.info("=" * 60)
-logger.info("READ-ONLY VECTOR STORE SERVER STARTING")
+logger.info("VECTOR STORE SERVER STARTING (HISTORICAL + REAL-TIME)")
 logger.info("=" * 60)
+logger.info(f"  Kafka: {rdkafka_settings['bootstrap.servers']}")
+logger.info(f"  Kafka topic: {GOLD_OUTPUT_TOPIC}")
 logger.info(f"  Cache directory: {VECTOR_STORE_CACHE_DIR}")
 logger.info(f"  Server: {VECTOR_STORE_HOST}:{VECTOR_STORE_PORT}")
 logger.info(f"  Embedding model: {EMBEDDING_MODEL}")
-logger.info(f"  Mode: READ-ONLY (serving from persisted cache)")
+logger.info(f"  Mode: HYBRID (historical + streaming pre-processed data)")
 logger.info(f"  Historical data: {'ENABLED' if HISTORICAL_DATA_ENABLED else 'DISABLED'}")
 logger.info("=" * 60)
 
@@ -183,17 +203,212 @@ embedder = embedders.SentenceTransformerEmbedder(
 )
 logger.info("Embedder initialized successfully")
 
-# Create document table with historical data
+# Document schema and parser (same as gold_pipeline.py)
 class DocumentSchema(pw.Schema):
     data: bytes
 
+
+def document_parser(content: bytes) -> list[tuple[str, dict]]:
+    """
+    Parse document content into (text, metadata) tuples.
+    This is used by VectorStoreServer to parse incoming documents.
+    """
+    try:
+        doc = json.loads(content.decode('utf-8'))
+        text = doc.get('text', '')
+        metadata = doc.get('metadata', {})
+        return [(text, metadata)]
+    except Exception as e:
+        logger.error(f"Error parsing document: {e}")
+        return []
+
+
+# ============================================
+# READ STREAMING DATA FROM KAFKA
+# ============================================
+
+logger.info("")
+logger.info("Connecting to Kafka for real-time data ingestion...")
+
+# Schema for gold-tier output (already processed data from gold pipeline)
+# Note: event_id comes as int from Kafka, will convert to str in UDF
+class GoldTierSchema(pw.Schema):
+    event_id: int  # Comes as int from Kafka
+    event_date: str
+    timestamp_added: str
+    event_category: str
+    sentiment_category: str
+    region: str
+    country_code: str
+    actor1_country: str
+    actor2_country: str
+    avg_tone: float
+    goldstein_scale: float
+    article_title: str
+    article_content: str
+    extracted_content: str
+    article_tags: str
+    source_url: str
+    num_mentions: int
+    num_articles: int
+    latitude: float
+    longitude: float
+    company_tags: str  # JSON string with company metadata
+
+
+# Read already-processed events from Kafka NEWS-GOLD-TIER topic
+gold_events = pw.io.kafka.read(
+    rdkafka_settings,
+    topic=GOLD_OUTPUT_TOPIC,
+    format="json",
+    schema=GoldTierSchema,
+    autocommit_duration_ms=BATCH_FLUSH_INTERVAL_MS,
+)
+
+logger.info(f"✓ Connected to Kafka topic: {GOLD_OUTPUT_TOPIC}")
+logger.info("✓ Reading pre-processed documents from gold pipeline")
+
+
+# Convert gold-tier Kafka data to document format (data is already processed)
+@pw.udf
+def kafka_to_document(
+    event_id: int,  # Comes as int from Kafka
+    event_date: str,
+    timestamp_added: str,
+    event_category: str,
+    sentiment_category: str,
+    region: str,
+    country_code: str,
+    actor1_country: str,
+    actor2_country: str,
+    avg_tone: float,
+    goldstein_scale: float,
+    article_title: str,
+    article_content: str,
+    extracted_content: str,
+    article_tags: str,
+    source_url: str,
+    num_mentions: int,
+    num_articles: int,
+    latitude: float,
+    longitude: float,
+    company_tags: str,
+) -> bytes:
+    """
+    Convert Kafka gold-tier event to document format.
+    Data is already processed (extracted content, company tags, etc.)
+    Just need to restructure into the document format expected by vector store.
+    """
+    # Parse company tags from JSON string
+    try:
+        company_tags_dict = json.loads(company_tags)
+    except:
+        company_tags_dict = {}
+    
+    # Parse article tags from JSON string
+    try:
+        article_tags_list = json.loads(article_tags)
+    except:
+        article_tags_list = []
+    
+    # Create embedding text from processed data (same as gold pipeline)
+    extracted_text = extracted_content or ''
+    article_content_text = article_content or ''
+    article_title_text = article_title or ''
+    
+    # Use extracted content if available (it's cleaner and more relevant)
+    main_content = extracted_text if extracted_text else article_content_text
+    
+    if main_content:
+        text_blocks = []
+        if article_title_text:
+            text_blocks.append(f"Title: {article_title_text}")
+        text_blocks.append(f"Content: {main_content}")
+        text_blocks.append(f"Category: {event_category}")
+        text_blocks.append(f"Sentiment: {sentiment_category}")
+        text_blocks.append(f"Region: {region} ({country_code})")
+        embedding_text = "\n\n".join(text_blocks)
+    else:
+        # Fallback to event metadata
+        embedding_text = f"News event: {event_category}. Region: {region}. Country: {country_code or 'Unknown'}. Sentiment: {sentiment_category}. Source: {source_url or 'Unknown'}"
+    
+    # Create document with metadata (matching gold pipeline format)
+    document = {
+        "text": embedding_text,
+        "metadata": {
+            "event_id": str(event_id),
+            "event_date": str(event_date),
+            "timestamp_added": str(timestamp_added),
+            "event_category": str(event_category),
+            "sentiment_category": str(sentiment_category),
+            "region": str(region),
+            "country_code": str(country_code),
+            "actor1_country": str(actor1_country) if actor1_country else "",
+            "actor2_country": str(actor2_country) if actor2_country else "",
+            "avg_tone": float(avg_tone) if avg_tone is not None else 0.0,
+            "goldstein_scale": float(goldstein_scale) if goldstein_scale is not None else 0.0,
+            "article_title": str(article_title) if article_title else "",
+            "article_content": str(article_content) if article_content else "",
+            "extracted_content": str(extracted_content) if extracted_content else "",
+            "article_tags": article_tags_list,
+            "source_url": str(source_url) if source_url else "",
+            "num_mentions": int(num_mentions) if num_mentions is not None else 0,
+            "num_articles": int(num_articles) if num_articles is not None else 0,
+            "latitude": float(latitude) if latitude is not None else 0.0,
+            "longitude": float(longitude) if longitude is not None else 0.0,
+            # Company categorization fields (already computed by gold pipeline)
+            **company_tags_dict
+        }
+    }
+    
+    return json.dumps(document).encode('utf-8')
+
+
+# Transform Kafka events into document format
+streaming_documents = gold_events.select(
+    data=kafka_to_document(
+        pw.this.event_id,
+        pw.this.event_date,
+        pw.this.timestamp_added,
+        pw.this.event_category,
+        pw.this.sentiment_category,
+        pw.this.region,
+        pw.this.country_code,
+        pw.this.actor1_country,
+        pw.this.actor2_country,
+        pw.this.avg_tone,
+        pw.this.goldstein_scale,
+        pw.this.article_title,
+        pw.this.article_content,
+        pw.this.extracted_content,
+        pw.this.article_tags,
+        pw.this.source_url,
+        pw.this.num_mentions,
+        pw.this.num_articles,
+        pw.this.latitude,
+        pw.this.longitude,
+        pw.this.company_tags,
+    )
+)
+
+logger.info("✓ Kafka streaming pipeline configured")
+logger.info("")
+
+
+# ============================================
+# MERGE HISTORICAL + STREAMING DATA
+# ============================================
+
 if historical_documents_data:
-    logger.info(f"Creating document table with {len(historical_documents_data):,} historical documents")
+    logger.info("")
+    logger.info("=" * 60)
+    logger.info("MERGING HISTORICAL DATA WITH STREAMING PIPELINE")
+    logger.info("=" * 60)
+    logger.info(f"Historical documents to merge: {len(historical_documents_data):,}")
     
     # Serialize historical documents to bytes format
     logger.info("Serializing historical documents to bytes format...")
     serialization_start = datetime.now()
-    import json
     serialized_docs = []
     for doc in historical_documents_data:
         # pw.debug.table_from_rows expects tuples, not dicts
@@ -204,19 +419,33 @@ if historical_documents_data:
     # Create static table from historical data
     logger.info("Creating Pathway static table from historical data...")
     table_start = datetime.now()
-    docs = pw.debug.table_from_rows(schema=DocumentSchema, rows=serialized_docs)
+    historical_table = pw.debug.table_from_rows(schema=DocumentSchema, rows=serialized_docs)
     table_time = (datetime.now() - table_start).total_seconds()
     logger.info(f"✓ Static table created in {table_time:.2f}s")
+    
+    # Concatenate historical and streaming documents (same as gold_pipeline.py)
+    logger.info("Concatenating historical table with streaming documents...")
+    # Assert that historical (static) and streaming (dynamic) tables have disjoint universes
+    # This is safe because historical data is from static files and streaming is from Kafka
+    streaming_documents = streaming_documents.promise_universes_are_disjoint(historical_table)
+    docs = pw.Table.concat(historical_table, streaming_documents)
+    
+    logger.info("")
+    logger.info("✓ HISTORICAL + STREAMING DATA MERGED SUCCESSFULLY")
+    logger.info(f"  Historical documents: {len(historical_documents_data):,}")
+    logger.info(f"  Vector store will serve historical + real-time data")
+    logger.info("=" * 60)
 else:
-    logger.info("Creating empty document table (no historical data)")
-    docs = pw.debug.table_from_rows(schema=DocumentSchema, rows=[])
+    logger.info("No historical data to merge, using streaming documents only")
+    docs = streaming_documents
 
-# Create VectorStoreServer with historical data
+# Create VectorStoreServer with merged data
+logger.info("")
 logger.info("Initializing VectorStoreServer...")
 vector_server = VectorStoreServer(
     docs,
     embedder=embedder,
-    parser=None,  # Data is already in the correct format
+    parser=document_parser,  # Parse incoming documents
 )
 
 logger.info("Vector store server initialized")
@@ -226,15 +455,19 @@ logger.info(f"  - POST http://{VECTOR_STORE_HOST}:{VECTOR_STORE_PORT}/v1/retriev
 logger.info(f"  - POST http://{VECTOR_STORE_HOST}:{VECTOR_STORE_PORT}/v1/statistics - Index stats")
 logger.info(f"  - POST http://{VECTOR_STORE_HOST}:{VECTOR_STORE_PORT}/v1/inputs - List documents")
 logger.info("")
-logger.info("Starting read-only serving mode...")
-logger.info(f"Documents in index: {len(historical_documents_data):,}")
-logger.info("This server serves historical data only (no real-time streaming data).")
+logger.info("Starting vector store with historical + real-time data...")
+if historical_documents_data:
+    logger.info(f"Historical documents loaded: {len(historical_documents_data):,}")
+logger.info(f"Kafka topic for real-time data: {GOLD_OUTPUT_TOPIC}")
+logger.info("This server ingests pre-processed data from gold pipeline (no ML processing).")
 logger.info("")
 
 # Start the server in threaded mode for concurrent request handling
-# No persistence needed since we're read-only
+# Use same cache directory as gold pipeline for consistency
 vector_server.run_server(
     host=VECTOR_STORE_HOST,
     port=VECTOR_STORE_PORT,
+    with_cache=True,
+    cache_backend=pw.persistence.Backend.filesystem(VECTOR_STORE_CACHE_DIR),
     threaded=True,  # Enable threaded mode for non-blocking requests
 )

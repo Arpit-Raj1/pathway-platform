@@ -481,11 +481,20 @@ services:
     ports:
       - "8765:8765"  # Standard port for downstream services
     depends_on:
+      kafka:
+        condition: service_healthy
       news-gold-pipeline:
         condition: service_started  # Start after ingestion begins
     environment:
+      # Kafka settings for streaming data ingestion
+      KAFKA_BROKER: kafka:9092
+      GOLD_OUTPUT_TOPIC: NEWS-GOLD-TIER
+      KAFKA_GROUP_ID: gdelt-vector-server
+      BATCH_FLUSH_INTERVAL_MS: '5000'
+      # Vector store settings
       VECTOR_STORE_HOST: 0.0.0.0
       VECTOR_STORE_PORT: 8765
+      VECTOR_STORE_CACHE_DIR: /data/vector_cache
       EMBEDDING_MODEL: sentence-transformers/all-MiniLM-L6-v2
       # Historical data settings (same as gold pipeline)
       HISTORICAL_DATA_ENABLED: ${HISTORICAL_DATA_ENABLED:-true}
@@ -499,9 +508,12 @@ services:
     command: python vector_store_server.py
     volumes:
       - ./data/historical_data:/data/historical_data:ro  # Read-only historical data
+      - pathway-vector-cache:/data/vector_cache  # Shared cache with gold pipeline
     networks:
+      - kafka-network
       - mcp-network
       - gdelt-shared-network
+      - observability-network
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8765/v1/statistics || exit 1"]
