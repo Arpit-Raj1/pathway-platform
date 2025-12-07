@@ -122,8 +122,8 @@ METRICS_PORT = int(os.getenv("PROMETHEUS_METRICS_PORT", "8000"))
 
 # Reddit API Configuration
 reddit = praw.Reddit(
-    client_id=os.getenv("REDDIT_CLIENT_ID", "stfQv-7DgTT_h6kveEkfFw"),
-    client_secret=os.getenv("REDDIT_CLIENT_SECRET", "8BuhNJ0duAcR4QeqfULxGdBXtfsFWw"),
+    client_id=os.getenv("REDDIT_CLIENT_ID", ""),
+    client_secret=os.getenv("REDDIT_CLIENT_SECRET", ""),
     user_agent=os.getenv("REDDIT_USER_AGENT", "Calamity/0.1 by SplendidSurvivor"),
 )
 

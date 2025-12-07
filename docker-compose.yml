@@ -390,7 +390,7 @@ services:
       KAFKA_GROUP_ID: gdelt-silver-group
       ENRICHED_FILE: /data/enriched_events.jsonl
       AGGREGATES_FILE: /data/country_aggregates.jsonl
-      FIRECRAWL_URL: http://52.154.71.229:3002
+      FIRECRAWL_URL: ${FIRECRAWL_URL} 
       SCRAPE_TIMEOUT: 60
       SCRAPE_CACHE_DIR: /data/cache
       SKIP_SCRAPING: 'false'
