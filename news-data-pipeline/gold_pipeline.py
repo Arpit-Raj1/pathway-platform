@@ -115,7 +115,7 @@ COMPANY_TAGGER_THRESHOLD = float(os.environ.get('COMPANY_TAGGER_THRESHOLD', '0.4
 COMPANY_TAGGER_TOP_K = int(os.environ.get('COMPANY_TAGGER_TOP_K', '5'))
 
 # Content extraction settings (transformer-based key content extraction)
-CONTENT_EXTRACTOR_MODEL = os.environ.get('CONTENT_EXTRACTOR_MODEL', 'deepset/roberta-base-squad2')
+CONTENT_EXTRACTOR_MODEL = os.environ.get('CONTENT_EXTRACTOR_MODEL', 'deepset/tinyroberta-squad2')
 CONTENT_EXTRACTOR_MAX_LENGTH = int(os.environ.get('CONTENT_EXTRACTOR_MAX_LENGTH', '1500'))
 CONTENT_EXTRACTOR_BATCH_SIZE = int(os.environ.get('CONTENT_EXTRACTOR_BATCH_SIZE', '32'))  # Process N extractions at once
 # Use semantic similarity extraction (faster) vs QA extraction (more accurate)
@@ -708,24 +708,32 @@ if persistence_manager:
 def batch_extract_key_content(titles: list[str], contents: list[str]) -> list[str]:
     """
     Pathway batch UDF: Receives lists of titles and contents,
-    extracts key content using transformer-based QA model.
+    extracts key content using transformer-based QA model in batches.
     Uses the title as guidance to extract relevant content from noisy data.
+    
+    This calls the optimized batch_extract_content() function which processes
+    all QA model queries in a single batch for maximum efficiency.
     """
     batch_size = len(titles)
-    logger.info(f"Batch extracting key content from {batch_size} articles")
+    logger.info(f"Batch extracting key content from {batch_size} articles using optimized batching")
     
-    results = []
-    for title, content in zip(titles, contents):
-        try:
-            extracted = extract_key_content(title or "", content or "")
-            results.append(extracted)
-        except Exception as e:
-            logger.error(f"Content extraction failed for article: {e}")
-            # Fallback: return truncated content
-            results.append((content or "")[:1000])
-    
-    logger.info(f"Batch content extraction completed: {len(results)} articles processed")
-    return results
+    try:
+        # Use the optimized batch extraction from content_extractor
+        results = batch_extract_content(titles, contents)
+        logger.info(f"Batch content extraction completed: {len(results)} articles processed")
+        return results
+    except Exception as e:
+        logger.error(f"Batch content extraction failed: {e}, falling back to individual processing")
+        # Fallback to individual processing
+        results = []
+        for title, content in zip(titles, contents):
+            try:
+                extracted = extract_key_content(title or "", content or "")
+                results.append(extracted)
+            except Exception as e2:
+                logger.error(f"Content extraction failed for article: {e2}")
+                results.append((content or "")[:1000])
+        return results
 
 # Initialize company tagger
 logger.info(f"Loading company tagger from: {COMPANIES_FILE}")
@@ -1219,8 +1227,45 @@ events_with_tags = events_with_extracted.select(
 
 logger.info("Batch company tagging pipeline configured")
 
-# Step 3: Transform events with extracted content and tags into documents for the vector store
-# Also output to Kafka gold topic for downstream consumption
+# Step 3A: Create human-readable output for Kafka gold topic
+# This contains all enriched event data in JSON format for downstream consumption
+gold_tier_output = events_with_tags.select(
+    event_id=pw.this.event_id,
+    event_date=pw.this.event_date,
+    timestamp_added=pw.this.timestamp_added,
+    event_category=pw.this.event_category,
+    sentiment_category=pw.this.sentiment_category,
+    region=pw.this.region,
+    country_code=pw.this.country_code,
+    actor1_country=pw.this.actor1_country,
+    actor2_country=pw.this.actor2_country,
+    avg_tone=pw.this.avg_tone,
+    goldstein_scale=pw.this.goldstein_scale,
+    article_title=pw.this.article_title,
+    article_content=pw.this.article_context,
+    extracted_content=pw.this.extracted_content,
+    article_tags=pw.this.article_tags,
+    source_url=pw.this.source_url,
+    num_mentions=pw.this.num_mentions,
+    num_articles=pw.this.num_articles,
+    latitude=pw.this.latitude,
+    longitude=pw.this.longitude,
+    company_tags=pw.this.company_tags_json,  # JSON string with company metadata
+)
+
+# Write streaming gold-tier events to Kafka (before merging with historical data)
+# This ensures only fresh pipeline data goes to downstream consumers, not historical/backup data
+logger.info("Configuring Kafka output for gold-tier events...")
+pw.io.kafka.write(
+    gold_tier_output,
+    rdkafka_settings,
+    topic_name=GOLD_OUTPUT_TOPIC,
+    format="json",
+)
+logger.info(f"✓ Kafka output configured for topic: {GOLD_OUTPUT_TOPIC}")
+
+# Step 3B: Transform events into documents for the vector store
+# These documents contain embeddings and are used by VectorStoreServer
 documents = events_with_tags.select(
     data=create_document_content(
         pw.this.event_id,
@@ -1246,19 +1291,6 @@ documents = events_with_tags.select(
         pw.this.company_tags_json,  # Pre-computed company tags from batch UDF
     )
 )
-
-# Write streaming documents to Kafka gold topic (before merging with historical data)
-# This ensures only fresh pipeline data goes to downstream consumers, not historical/backup data
-logger.info("Configuring Kafka output for gold-tier events...")
-pw.io.kafka.write(
-    documents.select(
-        pw.this.data
-    ),
-    rdkafka_settings,
-    topic_name=GOLD_OUTPUT_TOPIC,
-    format="json",
-)
-logger.info(f"✓ Kafka output configured for topic: {GOLD_OUTPUT_TOPIC}")
 
 # Merge historical documents with streaming documents if historical data is loaded
 if historical_documents_data:
