@@ -231,28 +231,28 @@ logger.info("")
 logger.info("Connecting to Kafka for real-time data ingestion...")
 
 # Schema for gold-tier output (already processed data from gold pipeline)
-# Note: event_id comes as int from Kafka, will convert to str in UDF
+# Note: Matches EnrichedEventSchema from gold pipeline
 class GoldTierSchema(pw.Schema):
     event_id: int  # Comes as int from Kafka
     event_date: str
     timestamp_added: str
     event_category: str
     sentiment_category: str
-    region: str
-    country_code: str
-    actor1_country: str
-    actor2_country: str
+    region: pw.Optional[str]  # Can be null
+    country_code: pw.Optional[str]  # Can be null
+    actor1_country: pw.Optional[str]  # Can be null
+    actor2_country: pw.Optional[str]  # Can be null
     avg_tone: float
     goldstein_scale: float
-    article_title: str
-    article_content: str
-    extracted_content: str
-    article_tags: str
-    source_url: str
+    article_title: pw.Optional[str]  # Can be null
+    article_content: pw.Optional[str]  # Can be null
+    extracted_content: pw.Optional[str]  # Can be null
+    article_tags: pw.Optional[str]  # Can be null (JSON string)
+    source_url: pw.Optional[str]  # Can be null
     num_mentions: int
     num_articles: int
-    latitude: float
-    longitude: float
+    latitude: pw.Optional[float]  # Can be null
+    longitude: pw.Optional[float]  # Can be null
     company_tags: str  # JSON string with company metadata
 
 
@@ -277,21 +277,21 @@ def kafka_to_document(
     timestamp_added: str,
     event_category: str,
     sentiment_category: str,
-    region: str,
-    country_code: str,
-    actor1_country: str,
-    actor2_country: str,
+    region: pw.Optional[str],
+    country_code: pw.Optional[str],
+    actor1_country: pw.Optional[str],
+    actor2_country: pw.Optional[str],
     avg_tone: float,
     goldstein_scale: float,
-    article_title: str,
-    article_content: str,
-    extracted_content: str,
-    article_tags: str,
-    source_url: str,
+    article_title: pw.Optional[str],
+    article_content: pw.Optional[str],
+    extracted_content: pw.Optional[str],
+    article_tags: pw.Optional[str],
+    source_url: pw.Optional[str],
     num_mentions: int,
     num_articles: int,
-    latitude: float,
-    longitude: float,
+    latitude: pw.Optional[float],
+    longitude: pw.Optional[float],
     company_tags: str,
 ) -> bytes:
     """
