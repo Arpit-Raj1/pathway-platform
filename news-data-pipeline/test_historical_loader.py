@@ -26,7 +26,7 @@ def test_loader():
     """Test the historical data loader."""
     
     # Configuration
-    gdrive_url = "https://drive.google.com/file/d/1IAf0Mb8iQ5k_WFaP29F12I7GqxqjN4A7/view?usp=sharing"
+    gdrive_url = "https://drive.google.com/file/d/YOUR_FILE_ID/view"
     download_dir = "./historical_data_test"
     
     logger.info("=" * 60)
