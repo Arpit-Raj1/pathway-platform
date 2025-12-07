@@ -74,8 +74,8 @@ services:
       KAFKA_PROCESS_ROLES: 'broker,controller'
       KAFKA_CONTROLLER_QUORUM_VOTERS: '1@kafka:9093'
       KAFKA_LISTENERS: 'PLAINTEXT://kafka:9092,CONTROLLER://kafka:9093,PLAINTEXT_HOST://0.0.0.0:29092'
-      # KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://10.77.149.189:9092,PLAINTEXT_HOST://localhost:29092'
-      KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092' #Uncomment for using kafka host in docker network
+      KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://10.77.149.33:9092,PLAINTEXT_HOST://localhost:29092'
+      # KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092' #Uncomment for using kafka host in docker network
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT'
       KAFKA_INTER_BROKER_LISTENER_NAME: 'PLAINTEXT'
       KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER'
@@ -166,17 +166,17 @@ services:
   #     KAFKA_BROKER: kafka:9092
   #     FINNHUB_API_KEY: ${FINNHUB_API_KEY}
   
-  kite-stream-service:
-    build: ./stock-data-pipelines/kite-stream-service/
-    networks:
-      - kafka-network
-    depends_on:
-      kafka:
-        condition: service_healthy
-    environment:
-      KAFKA_BROKER: kafka:9092
-      KITE_API_KEY: ${KITE_API_KEY}
-      KITE_ACCESS_TOKEN: ${KITE_ACCESS_TOKEN}
+  # kite-stream-service:
+  #   build: ./stock-data-pipelines/kite-stream-service/
+  #   networks:
+  #     - kafka-network
+  #   depends_on:
+  #     kafka:
+  #       condition: service_healthy
+  #   environment:
+  #     KAFKA_BROKER: kafka:9092
+  #     KITE_API_KEY: ${KITE_API_KEY}
+  #     KITE_ACCESS_TOKEN: ${KITE_ACCESS_TOKEN}
 
   mcp-server:
     build: 
@@ -467,20 +467,20 @@ services:
       retries: 5
       start_period: 60s
 
-  init-filings-topics:
-    image: confluentinc/cp-kafka:7.5.0
-    container_name: init-filings-topics
-    depends_on:
-      kafka:
-        condition: service_healthy
-    volumes:
-      - ./filings-pipeline/create_topics.sh:/create_topics.sh
-    command: >
-      bash -c "chmod +x /create_topics.sh && /create_topics.sh"
-    environment:
-      KAFKA_BROKER: kafka:9092
-    networks:
-      - kafka-network
+  # init-filings-topics:
+  #   image: confluentinc/cp-kafka:7.5.0
+  #   container_name: init-filings-topics
+  #   depends_on:
+  #     kafka:
+  #       condition: service_healthy
+  #   volumes:
+  #     - ./filings-pipeline/create_topics.sh:/create_topics.sh
+  #   command: >
+  #     bash -c "chmod +x /create_topics.sh && /create_topics.sh"
+  #   environment:
+  #     KAFKA_BROKER: kafka:9092
+  #   networks:
+  #     - kafka-network
 
   # AI Processor: Processes raw filings using Docling + GPT-4 for extraction
   pathway-filings-processor:
@@ -489,8 +489,6 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
-      init-filings-topics:
-        condition: service_completed_successfully
     environment:
       - KAFKA_BROKER=kafka:9092
       - OPENAI_API_KEY=${OPENAI_API_KEY}
@@ -555,7 +553,7 @@ services:
       - kafka-network
       - observability-network
     restart: unless-stopped
-
+  #
   # COMMENTED OUT OLD DEFINITIONS
   
   # playwright-service:
@@ -733,35 +731,35 @@ services:
             retries: 5
             start_period: 60s
 
-  client-backend:
-    build:
-      context: ./pathway-be
-    env_file:
-      - .env
-    environment:
-      PORT: 4000
-      NODE_ENV: production
-      REDIS_HOST_URL: "redis://redis:6379/"
-      KAFKA_URL: kafka:9092
-      BACKEND_URL: ${BACKEND_URL}
-      FRONTEND_URL: ${FRONTEND_URL}
-      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET} 
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
-      CHATBOT_SECRET_KEY: ${CHATBOT_SECRET_KEY}
-      MONGO_BACKEND_URL: ${MONGO_BACKEND_URL}
-      MONGO_HISTORIAL_DATA_URL: ${MONGO_HISTORIAL_DATA_URL}
-      SMTP_HOST: ${SMTP_HOST}
-      SMTP_PORT: ${SMTP_PORT}
-      SMTP_USER: ${SMTP_USER}
-      SMTP_PASS: ${SMTP_PASS}
-      SMTP_FROM: ${SMTP_FROM}
-    ports:
-      - "4000:4000"
-    restart: unless-stopped
-    networks:
-      - backend
-      - observability-network
+  # client-backend:
+  #   build:
+  #     context: ./pathway-be
+  #   env_file:
+  #     - .env
+  #   environment:
+  #     PORT: 4000
+  #     NODE_ENV: production
+  #     REDIS_HOST_URL: "redis://redis:6379/"
+  #     KAFKA_URL: kafka:9092
+  #     BACKEND_URL: ${BACKEND_URL}
+  #     FRONTEND_URL: ${FRONTEND_URL}
+  #     BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET} 
+  #     GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+  #     GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+  #     CHATBOT_SECRET_KEY: ${CHATBOT_SECRET_KEY}
+  #     MONGO_BACKEND_URL: ${MONGO_BACKEND_URL}
+  #     MONGO_HISTORIAL_DATA_URL: ${MONGO_HISTORIAL_DATA_URL}
+  #     SMTP_HOST: ${SMTP_HOST}
+  #     SMTP_PORT: ${SMTP_PORT}
+  #     SMTP_USER: ${SMTP_USER}
+  #     SMTP_PASS: ${SMTP_PASS}
+  #     SMTP_FROM: ${SMTP_FROM}
+  #   ports:
+  #     - "4000:4000"
+  #   restart: unless-stopped
+  #   networks:
+  #     - backend
+  #     - observability-network
 
 
   # stock-repository-job:

@@ -687,6 +687,7 @@ class StockDataTool(McpServable):
 
 pathway_mcp_server = PathwayMcp(
     name="Pathway MCP Server",
+    transport='streamable-http',
     host="0.0.0.0",
     port=8123,
     serve=[StockDataTool()],
