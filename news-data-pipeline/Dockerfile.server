@@ -1,0 +1,26 @@
+# Dockerfile for read-only vector store server
+# Uses the same base as gold pipeline but only runs serving (no data processing)
+
+FROM pathwaycom/pathway:slim-latest
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+# Copy full requirements to ensure compatibility with the vector cache
+COPY requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r /app/requirements.txt
+
+# Copy application files
+COPY config.yaml /app/
+COPY vector_store_server.py /app/
+COPY schemas/ /app/schemas/
+
+# Expose the serving port (different from ingestion pipeline)
+EXPOSE 8767
+
+# Health check endpoint
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
+    CMD curl -f http://localhost:8767/v1/statistics || exit 1
+CMD ["python", "vector_store_server.py"]

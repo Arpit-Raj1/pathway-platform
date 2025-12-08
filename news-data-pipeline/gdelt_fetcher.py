@@ -381,7 +381,7 @@ class GDELTFetcher:
                 FETCHER_KAFKA_MESSAGES_SENT_TOTAL.labels(topic=self.raw_topic, status='success').inc()
 
                 # Periodically flush
-                if published % 200 == 0:
+                if published % 100 == 0:
                     self.producer.flush()
                     logger.info(f"Published {published} events so far...")
                     # return published
