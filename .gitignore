@@ -15,3 +15,4 @@ social-media-web-scrapping/pathway-cache/
 tradekit_rust/rootfs.ext4
 tradekit_rust/vm.log
 dedup_state.json
+filings-pipeline/pathway_state
