@@ -29,7 +29,6 @@ for stock in stock_list:
 
 logger.info(stock_tokens)
 
-
 kws = KiteTicker(os.environ.get("KITE_API_KEY"), os.environ.get("KITE_ACCESS_TOKEN"))
 
 def on_ticks(ws, ticks):
@@ -42,16 +41,14 @@ def on_ticks(ws, ticks):
             "high": tick['ohlc']['high'],
             "low": tick['ohlc']['low'],
             "close": tick['ohlc']['close'],
-            "volume": tick['volume_traded'] if stock_map[tick['instrument_token']] != "NIFTY50" else 0,
-            "timestamp_ms": round(time.time()*1000)#TODO: fix this
+            "volume": tick['volume_traded'] if stock_map[tick['instrument_token']] != "NIFTY50" else 0, # Stock indices like NIFTY50 do not have volume traded (GENIUS FIX!!)
+            "timestamp_ms": round(time.time()*1000)
         }
         producer.send(config['kafka']['stocks_topic'], value=trade)
         # producer.send("kite-ticks",value=trade)
 
 def on_connect(ws, response):
     ws.subscribe(stock_tokens)
-
-    # ws.set_mode(ws.MODE_FULL, stock_tokens)
 
 def on_close(ws, code, reason):
     ws.stop()

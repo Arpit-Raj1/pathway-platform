@@ -200,15 +200,15 @@ def main():
                 inf_batch_meta = []
                 consumer.commit()
 
-            # if len(train_batch_X) >= BATCH_SIZE:
-            #     loss = train_service.train_batch(
-            #         torch.tensor(np.stack(train_batch_X), dtype=torch.float32),
-            #         torch.tensor(train_batch_y, dtype=torch.float32)
-            #     )
-            #     logger.info(f"Updated Model Weights | Loss: {loss:.4f} | Samples: {len(train_batch_X)}")
+            if len(train_batch_X) >= BATCH_SIZE:
+                loss = train_service.train_batch(
+                    torch.tensor(np.stack(train_batch_X), dtype=torch.float32),
+                    torch.tensor(train_batch_y, dtype=torch.float32)
+                )
+                logger.info(f"Updated Model Weights | Loss: {loss:.4f} | Samples: {len(train_batch_X)}")
                 
-            #     train_batch_X = []
-            #     train_batch_y = []
+                train_batch_X = []
+                train_batch_y = []
 
     except KeyboardInterrupt:
         pass

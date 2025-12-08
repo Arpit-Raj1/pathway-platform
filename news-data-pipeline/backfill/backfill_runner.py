@@ -67,7 +67,7 @@ GDELT_MASTER_FILE_URL = f"{GDELT_BASE_URL}/masterfilelist.txt"
 # Processing Settings
 MAX_WORKERS = int(os.environ.get('BACKFILL_MAX_WORKERS', '10'))
 BATCH_SIZE = int(os.environ.get('BACKFILL_BATCH_SIZE', '50'))
-FIRECRAWL_URLS = os.environ.get('FIRECRAWL_URLS', '')
+FIRECRAWL_URLS = os.environ.get('FIRECRAWL_URLS', 'http://52.154.71.229:3002;http://34.131.147.79:3002')
 SKIP_SCRAPING = False
 
 # Target countries (same as main fetcher)

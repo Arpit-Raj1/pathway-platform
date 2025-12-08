@@ -214,31 +214,45 @@ class NSEFetcher:
         
         # Category matching
         categories = self.matcher.match(f"{subject} {desc}")
-        if not categories:
-            return None
+        
+        # Extract filename from URL or use as-is
+        if pdf_name.startswith('http'):
+            # Full URL provided (new NSE API format)
+            url = pdf_name
+            filename = pdf_name.split('/')[-1]
+            logger.debug(f"Full URL format: {filename}")
+        else:
+            # Just filename provided (old format)
+            url = f"https://nsearchives.nseindia.com/corporate/{pdf_name}"
+            filename = pdf_name
+            logger.debug(f"Filename format: {filename}")
+        
+        logger.info(f"Filing: {subject[:50]} | Categories: {categories}")
         
         # Download PDF
         stock_pdf_dir = self.pdf_dir / stock
         stock_pdf_dir.mkdir(exist_ok=True)
         
-        pdf_path = stock_pdf_dir / pdf_name
+        pdf_path = stock_pdf_dir / filename
         
         if not pdf_path.exists():
-            url = f"https://nsearchives.nseindia.com/corporate/{pdf_name}"
             try:
                 r = self.session.session.get(url, timeout=15)
                 if r.status_code == 200:
                     with open(pdf_path, 'wb') as f:
                         f.write(r.content)
-                    logger.info(f"Downloaded: {pdf_name}")
+                    logger.info(f"✓ Downloaded: {filename}")
                 else:
+                    logger.warning(f"✗ PDF download failed: {filename} (HTTP {r.status_code})")
                     return None
             except Exception as e:
-                logger.error(f"Download failed for {pdf_name}: {e}")
+                logger.error(f"✗ Download exception for {filename}: {e}")
                 return None
+        else:
+            logger.debug(f"PDF already exists: {filename}")
         
         # Create filing record
-        filing_id = hashlib.md5(pdf_name.encode()).hexdigest()[:12]
+        filing_id = hashlib.md5(filename.encode()).hexdigest()[:12]
         
         return {
             'filing_id': filing_id,
@@ -248,7 +262,8 @@ class NSEFetcher:
             'subject': subject,
             'desc': desc,
             'categories': json.dumps(categories),
-            'source_pdf': pdf_name
+            'source_pdf': filename,
+            'source_url': url if pdf_name.startswith('http') else f"https://nsearchives.nseindia.com/corporate/{pdf_name}"
         }
 
 
@@ -312,6 +327,8 @@ def main():
     logger.info(f"Kafka broker: {config.kafka_broker}")
     
     total_new = 0
+    total_processed = 0
+    total_failed = 0
     
     for stock in stocks:
         logger.info(f"\n{'='*50}")
@@ -339,26 +356,44 @@ def main():
         raw_items = fetcher.fetch_new_filings(stock, start_date)
         logger.info(f"Found {len(raw_items)} raw filings")
         
+        # Debug: show first filing structure
+        if raw_items and logger.level <= logging.INFO:
+            logger.info(f"Sample filing keys: {list(raw_items[0].keys())}")
+            logger.info(f"Sample PDF name: {raw_items[0].get('attchmntFile', 'N/A')}")
+        
         # Process and produce
         new_count = 0
+        failed_count = 0
         for item in raw_items:
             filing = fetcher.process_filing(stock, item)
             if filing:
                 kafka_producer.produce(filing)
                 new_count += 1
+            else:
+                failed_count += 1
         
         kafka_producer.flush()
         
-        # Update state
+        # Update state and log results
         if new_count > 0:
             state_mgr.update_fetch(stock)
-            logger.info(f"Produced {new_count} filings to Kafka")
+            logger.info(f"✓ Produced {new_count} filings to Kafka")
             total_new += new_count
         else:
-            logger.info(f"No new filings")
+            logger.info(f"No new filings produced")
+        
+        if failed_count > 0:
+            logger.warning(f"✗ {failed_count} filings failed (likely PDF download issues)")
+        
+        total_processed += len(raw_items)
+        total_failed += failed_count
     
     logger.info(f"\n{'='*50}")
-    logger.info(f"✓ COMPLETE - {total_new} new filings produced")
+    logger.info(f"SUMMARY")
+    logger.info(f"{'='*50}")
+    logger.info(f"Total filings found: {total_processed}")
+    logger.info(f"✓ Successfully produced: {total_new}")
+    logger.info(f"✗ Failed to process: {total_failed}")
     logger.info(f"{'='*50}")
 
 

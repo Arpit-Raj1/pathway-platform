@@ -61,7 +61,7 @@ gcs:
   # Enable/disable GCS persistence (set via GCS_ENABLED env var or auto-enabled in prod)
   enabled: false
   # GCS bucket name for storing vectors and snapshots
-  bucket_name: ""
+  bucket_name: "pathway-velora"
   # Prefix for individual document storage (organized by date: YYYY/MM/DD/)
   vector_prefix: "pathway-vectors/"
   # Prefix for periodic JSON snapshots
@@ -78,7 +78,7 @@ historical_data:
   enabled: true
   # Google Drive share URL for the historical data zip file
   # Contains pre-processed GDELT data in Pathway vector store format
-  gdrive_url: "https://drive.google.com/file/d/YOUR_FILE_ID/view"
+  gdrive_url: "https://drive.google.com/file/d/1IAf0Mb8iQ5k_WFaP29F12I7GqxqjN4A7/view?usp=sharing"
   # Local directory to download and extract historical data
   download_dir: "./historical_data"
   # Force re-download even if data exists (useful for updates)

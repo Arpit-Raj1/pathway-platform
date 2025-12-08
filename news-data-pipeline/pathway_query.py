@@ -2,18 +2,12 @@
 """
 Pathway Vector Store Query Script - Test and query the GDELT news vector database
 
-By default, connects to the dedicated read-only serving container on port 8766.
-You can also connect to the ingestion pipeline on port 8765 using environment variables.
-
 Usage:
     python pathway_query.py                          # Run all tests
     python pathway_query.py --count                  # Get collection count
     python pathway_query.py --sample 5               # Get 5 sample records
     python pathway_query.py --search "AI news"       # Semantic search
     python pathway_query.py --search "AI" --k 10     # Semantic search with k results
-    
-    # Connect to ingestion pipeline instead of serving container:
-    VECTOR_STORE_PORT=8765 python pathway_query.py
 """
 
 import argparse
@@ -24,9 +18,9 @@ from typing import List, Dict, Optional
 
 import requests
 
-# Configuration - defaults to the dedicated read-only serving container
+# Configuration
 VECTOR_STORE_HOST = os.environ.get('VECTOR_STORE_HOST', 'localhost')
-VECTOR_STORE_PORT = int(os.environ.get('VECTOR_STORE_PORT', 8765))  # Serving container port
+VECTOR_STORE_PORT = int(os.environ.get('VECTOR_STORE_PORT', 8765))
 BASE_URL = f"http://{VECTOR_STORE_HOST}:{VECTOR_STORE_PORT}"
 
 
@@ -40,7 +34,7 @@ class PathwayVectorStoreClient:
     - List all indexed documents with metadata
     """
     
-    def __init__(self, host: str = 'localhost', port: int = 8765, timeout: int = 60):
+    def __init__(self, host: str = 'localhost', port: int = 8765, timeout: int = 30):
         self.host = host
         self.port = port
         self.base_url = f"http://{host}:{port}"
