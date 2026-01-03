@@ -102,24 +102,24 @@ services:
       retries: 10
       start_period: 30s
 
-  kafka-exporter:
-    image: danielqsj/kafka-exporter
-    container_name: kafka-exporter
-    ports:
-      - "9308:9308"
-    environment:
-      KAFKA_URIS: kafka:9092
-      LOG_LEVEL: info
-    depends_on:
-      - kafka
-    networks:
-      - observability-network
+  # kafka-exporter:
+  #   image: danielqsj/kafka-exporter
+  #   container_name: kafka-exporter
+  #   ports:
+  #     - "9308:9308"
+  #   environment:
+  #     KAFKA_URIS: kafka:9092
+  #     LOG_LEVEL: info
+  #   depends_on:
+  #     - kafka
+  #   networks:
+  #     - observability-network
 
   prometheus:
     image: prom/prometheus
     depends_on:
       - kafka
-      - kafka-exporter
+      # - kafka-exporter
     ports:
       - "9090:9090"
     volumes:
@@ -137,6 +137,9 @@ services:
       - GF_SECURITY_ADMIN_PASSWORD=admin
       - GF_SECURITY_ADMIN_USER=admin
       - GF_USERS_ALLOW_SIGN_UP=false
+      # - GF_SERVER_HTTP_PORT=3000
+      - GF_SERVER_ROOT_URL=/grafana/
+      - GF_SERVER_SERVE_FROM_SUB_PATH=true
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning
       - grafana-data:/var/lib/grafana
@@ -156,6 +159,7 @@ services:
     environment:
       KAFKA_CLUSTERS_0_NAME: local
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+      FORWARD_HEADERS_STRATEGY: FRAMEWORK
       DYNAMIC_CONFIG_ENABLED: "true"
 
   # finnhub-stream-service:
@@ -169,18 +173,18 @@ services:
   #     KAFKA_BROKER: kafka:9092
   #     FINNHUB_API_KEY: ${FINNHUB_API_KEY}
 
-  kite-stream-service:
-    build: ./stock-data-pipelines/kite-stream-service/
-    networks:
-      - kafka-network
-    depends_on:
-      kafka:
-        condition: service_healthy
-    environment:
-      KAFKA_BROKER: kafka:9092
-      KITE_API_KEY: ${KITE_API_KEY}
-      KITE_ACCESS_TOKEN: ${KITE_ACCESS_TOKEN}
-
+  # kite-stream-service:
+  #   build: ./stock-data-pipelines/kite-stream-service/
+  #   networks:
+  #     - kafka-network
+  #   depends_on:
+  #     kafka:
+  #       condition: service_healthy
+  #   environment:
+  #     KAFKA_BROKER: kafka:9092
+  #     KITE_API_KEY: ${KITE_API_KEY}
+  #     KITE_ACCESS_TOKEN: ${KITE_ACCESS_TOKEN}
+  #
   mcp-server:
     build:
       context: ./mcp-server
@@ -202,7 +206,7 @@ services:
       SOCIAL_VECTOR_STORE_PORT: 8766
     ports:
       - "8123:8123"
-
+  #
   agentic-pipeline-chatbot:
     build:
       context: ./agentic-pipeline
@@ -210,7 +214,7 @@ services:
     networks:
       - backend
       - observability-network
-      - mcp-network
+      # - mcp-network
     environment:
       PATHWAY_MCP_URL: ${PATHWAY_MCP_URL}
       BACKEND_URL: ${BACKEND_URL}
@@ -218,20 +222,20 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY}
     ports:
       - "8010:8010"
-
-  agentic-pipeline-research:
-    build:
-      context: ./agentic-pipeline
-      dockerfile: Dockerfile.research
-    networks:
-      - backend
-      - observability-network
-      - mcp-network
-    environment:
-      PATHWAY_MCP_URL: ${PATHWAY_MCP_URL}
-      BACKEND_URL: ${BACKEND_URL}
-      CHATBOT_SECRET_KEY: ${CHATBOT_SECRET_KEY}
-      OPENAI_API_KEY: ${OPENAI_API_KEY}
+  #
+  # agentic-pipeline-research:
+  #   build:
+  #     context: ./agentic-pipeline
+  #     dockerfile: Dockerfile.research
+  #   networks:
+  #     - backend
+  #     - observability-network
+  #     - mcp-network
+  #   environment:
+  #     PATHWAY_MCP_URL: ${PATHWAY_MCP_URL}
+  #     BACKEND_URL: ${BACKEND_URL}
+  #     CHATBOT_SECRET_KEY: ${CHATBOT_SECRET_KEY}
+  #     OPENAI_API_KEY: ${OPENAI_API_KEY}
 
   # kite-stream-service:
   #   build: ./stock-data-pipelines/kite-stream-service/
@@ -272,8 +276,8 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
-      redis:
-        condition: service_healthy
+      # redis:
+      #   condition: service_healthy
     environment:
       KAFKA_BROKER: kafka:9092
       REDIS_HOST: redis
@@ -287,8 +291,8 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
-      redis:
-        condition: service_healthy
+      # redis:
+      #   condition: service_healthy
     environment:
       KAFKA_BROKER: kafka:9092
       REDIS_HOST: redis
@@ -318,6 +322,7 @@ services:
     build: ./stock-data-pipelines/backtesting-python
     networks:
       - kafka-network
+      - backend
     ports:
       - "5001:5001"
     environment:
@@ -579,20 +584,20 @@ services:
   #   ports:
   #     - "${PORT:-3002}:${INTERNAL_PORT:-3002}"
   #   command: node dist/src/harness.js --start-docker
-
-  redis:
-    image: redis:alpine
-    networks:
-      - backend
-      - kafka-network
-    command: redis-server --bind 0.0.0.0
-    ports:
-      - "6379:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+  #
+  # redis:
+  #   image: redis:alpine
+  #   networks:
+  #     - backend
+  #     - kafka-network
+  #   command: redis-server --bind 0.0.0.0
+  #   ports:
+  #     - "6379:6379"
+  #   healthcheck:
+  #     test: ["CMD", "redis-cli", "ping"]
+  #     interval: 10s
+  #     timeout: 5s
+  #     retries: 5
 
   # nuq-postgres:
   #   build: firecrawl-webscraper/apps/nuq-postgres
@@ -631,7 +636,7 @@ services:
         condition: service_healthy
     restart: unless-stopped
     command: python social-media-web-scrapping/bronze_layer.py
-
+  
   silver-layer:
     build:
       context: ./social-media-web-scrapping
@@ -657,7 +662,7 @@ services:
         condition: service_healthy
     restart: unless-stopped
     command: python social-media-web-scrapping/silver_layer.py
-
+  
   gold-layer:
     build:
       context: ./social-media-web-scrapping
@@ -685,7 +690,7 @@ services:
         condition: service_healthy
     restart: unless-stopped
     command: python social-media-web-scrapping/gold_layer.py
-
+  
   # # Pathway Vector Store Pipeline (replaces Qdrant)
   pathway-vector-pipeline:
     build:
@@ -730,7 +735,9 @@ services:
       PORT: 4000
       NODE_ENV: production
       REDIS_HOST_URL: "redis://redis:6379/"
-      KAFKA_URL: kafka:9092
+      KAFKA_URL: ${KAFKA_URL}
+      BACKTEST_REMOTE: ${BACKTEST_REMOTE}
+      DEVELOPER_BACKTEST_URL: ${DEVELOPER_BACKTEST_URL}
       BACKEND_URL: ${BACKEND_URL}
       FRONTEND_URL: ${FRONTEND_URL}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
@@ -749,7 +756,11 @@ services:
     restart: unless-stopped
     networks:
       - backend
+      - kafka-network
       - observability-network
+    depends_on:
+      kafka:
+        condition: service_healthy
 
   # stock-repository-job:
   #   build: ./stock-repository-job
@@ -759,3 +770,20 @@ services:
   #     HIST_MONGODB_URI: ${HIST_MONGODB_URI}
   #   networks:
   #     - backend
+
+  nginx:
+    # image: helix38/custom-nginx:latest
+    build:
+      context: ./nginx
+    depends_on:
+      - client-backend
+      - kafka
+      - grafana
+      - prometheus
+    ports:
+      - "80:80"
+    networks:
+      - observability-network
+      - kafka-network
+      - backend
+

@@ -2,7 +2,7 @@ apiVersion: v1
 kind: Service
 metadata:
   annotations:
-    kompose.cmd: kompose convert -o k8s
+    kompose.cmd: kompose convert -o k8s/ -f docker-compose-global.yml
     kompose.version: 1.36.0 (HEAD)
   labels:
     io.kompose.service: kafka

@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   annotations:
-    kompose.cmd: kompose convert -o k8s
+    kompose.cmd: kompose convert -o k8s/ -f docker-compose-global.yml
     kompose.version: 1.36.0 (HEAD)
   labels:
     io.kompose.service: kafbat-ui
@@ -15,7 +15,7 @@ spec:
   template:
     metadata:
       annotations:
-        kompose.cmd: kompose convert -o k8s
+        kompose.cmd: kompose convert -o k8s/ -f docker-compose-global.yml
         kompose.version: 1.36.0 (HEAD)
       labels:
         io.kompose.service: kafbat-ui
@@ -24,6 +24,8 @@ spec:
         - env:
             - name: DYNAMIC_CONFIG_ENABLED
               value: "true"
+            - name: FORWARD_HEADERS_STRATEGY
+              value: FRAMEWORK
             - name: KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS
               value: kafka:9092
             - name: KAFKA_CLUSTERS_0_NAME

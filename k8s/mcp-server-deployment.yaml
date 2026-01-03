@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   annotations:
-    kompose.cmd: kompose convert -o k8s
+    kompose.cmd: kompose convert -o k8s/ -f docker-compose-global.yml
     kompose.version: 1.36.0 (HEAD)
   labels:
     io.kompose.service: mcp-server
@@ -15,7 +15,7 @@ spec:
   template:
     metadata:
       annotations:
-        kompose.cmd: kompose convert -o k8s
+        kompose.cmd: kompose convert -o k8s/ -f docker-compose-global.yml
         kompose.version: 1.36.0 (HEAD)
       labels:
         io.kompose.service: mcp-server
@@ -32,7 +32,7 @@ spec:
               value: gdelt-gold-pipeline
             - name: VECTOR_STORE_PORT
               value: "8765"
-          image: mcp-server
+          image: helix38/pathway-platform-mcp-server
           name: mcp-server
           ports:
             - containerPort: 8123

@@ -1,0 +1,35 @@
+apiVersion: kafka.strimzi.io/v1beta2
+kind: Kafka
+metadata:
+  name: kafka
+spec:
+  kafka:
+    version: 3.5.0
+    replicas: 1
+    image: confluentinc/cp-kafka:7.5.0
+    listeners:
+    - name: plain
+      port: 9092
+      type: internal
+      tls: false
+    - name: external
+      port: 29092
+      type: internal
+      tls: false
+    config:
+      node.id: 1
+      process.roles: broker,controller
+      controller.listener.names: CONTROLLER
+      controller.quorum.voters: 1@kafka:9093
+      listeners: PLAINTEXT://0.0.0.0:9092,EXTERNAL://0.0.0.0:29092,CONTROLLER://0.0.0.0:9093
+      advertised.listeners: PLAINTEXT://kafka:9092,EXTERNAL://localhost:29092
+      listener.security.protocol.map: PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      log.dirs: /tmp/kraft-combined-logs
+      offsets.topic.num.partitions: 1
+      offsets.topic.replication.factor: 1
+      transaction.state.log.min.isr: 1
+      transaction.state.log.replication.factor: 1
+      log4j.root.loglevel: WARN
+      cluster.id: MkU3OEVBNTcwNTJENDM2Qk
+    storage:
+      type: ephemeral

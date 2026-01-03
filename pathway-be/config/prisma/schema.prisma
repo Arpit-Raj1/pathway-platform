@@ -1,0 +1,22 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("MONGO_BACKEND_URL")
+}
+
+model DashboardTab {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  email     String @unique
+  dashboard Json 
+  updatedAt DateTime @default(now())
+}
+
+model StarredStock {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  email        String   @unique
+  starredStocks String[]
+  addedAt      DateTime @default(now())
+}

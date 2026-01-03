@@ -1,0 +1,29 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    kompose.cmd: kompose convert -o k8s/ -f docker-compose-global.yml
+    kompose.version: 1.36.0 (HEAD)
+  labels:
+    io.kompose.service: nginx
+  name: nginx
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      io.kompose.service: nginx
+  template:
+    metadata:
+      annotations:
+        kompose.cmd: kompose convert -o k8s/ -f docker-compose-global.yml
+        kompose.version: 1.36.0 (HEAD)
+      labels:
+        io.kompose.service: nginx
+    spec:
+      containers:
+        - image: helix38/pathway-platform-nginx
+          name: nginx
+          ports:
+            - containerPort: 80
+              protocol: TCP
+      restartPolicy: Always

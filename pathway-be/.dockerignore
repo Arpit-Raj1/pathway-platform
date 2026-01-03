@@ -1,0 +1,48 @@
+# ------------------------------
+# 1. Dependencies & Logs
+# ------------------------------
+# We ignore node_modules so that the container installs its own 
+# fresh dependencies based on package-lock.json (via npm ci).
+node_modules
+npm-debug.log
+yarn-error.log
+
+# ------------------------------
+# 2. Security & Secrets
+# ------------------------------
+# CRITICAL: Never copy environment files into the image.
+# These should be injected at runtime by your deployment platform (AWS/DigitalOcean/etc).
+.env
+.env.local
+.env.production
+.env.development
+.env.test
+
+# ------------------------------
+# 3. Version Control & IDEs
+# ------------------------------
+.git
+.gitignore
+.vscode
+.idea
+
+# ------------------------------
+# 4. App Logs (Winston)
+# ------------------------------
+# We don't want old error logs cluttering the fresh container.
+error.log
+combined.log
+logs/
+
+# ------------------------------
+# 5. Build Artifacts & Misc
+# ------------------------------
+dist/
+coverage/
+.DS_Store
+Thumbs.db
+
+# Optional: You can exclude the Dockerfile itself from the build context
+Dockerfile
+docker-compose.yml
+README.md

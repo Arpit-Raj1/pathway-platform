@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   annotations:
-    kompose.cmd: kompose convert -o k8s
+    kompose.cmd: kompose convert -o k8s/ -f docker-compose-global.yml
     kompose.version: 1.36.0 (HEAD)
   labels:
     io.kompose.service: agentic-pipeline-chatbot
@@ -15,7 +15,7 @@ spec:
   template:
     metadata:
       annotations:
-        kompose.cmd: kompose convert -o k8s
+        kompose.cmd: kompose convert -o k8s/ -f docker-compose-global.yml
         kompose.version: 1.36.0 (HEAD)
       labels:
         io.kompose.service: agentic-pipeline-chatbot
@@ -23,21 +23,13 @@ spec:
       containers:
         - env:
             - name: BACKEND_URL
-                valueFrom:
-                      secretKeyRef:
-                        name: app-secrets
-                        key: BACKEND_URL
+              value: http://client-backend:4000
             - name: CHATBOT_SECRET_KEY
-                valueFrom:
-                      secretKeyRef:
-                        name: app-secrets
-                        key: CHATBOT_SECRET_KEY
+              value: hitherehellomydearfriend
             - name: OPENAI_API_KEY
-                valueFrom:
-                      secretKeyRef:
-                        name: app-secrets
-                        key: DB_USER
-                            - name: OPENAI_API_KEY
+              value: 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
+            - name: PATHWAY_MCP_URL
+              value: http://mcp-server:8123/mcp
           image: agentic-pipeline-chatbot
           name: agentic-pipeline-chatbot
           ports:

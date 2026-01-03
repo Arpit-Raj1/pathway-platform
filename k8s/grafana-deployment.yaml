@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   annotations:
-    kompose.cmd: kompose convert -o k8s
+    kompose.cmd: kompose convert -o k8s/ -f docker-compose-global.yml
     kompose.version: 1.36.0 (HEAD)
   labels:
     io.kompose.service: grafana
@@ -17,7 +17,7 @@ spec:
   template:
     metadata:
       annotations:
-        kompose.cmd: kompose convert -o k8s
+        kompose.cmd: kompose convert -o k8s/ -f docker-compose-global.yml
         kompose.version: 1.36.0 (HEAD)
       labels:
         io.kompose.service: grafana
@@ -25,15 +25,13 @@ spec:
       containers:
         - env:
             - name: GF_SECURITY_ADMIN_PASSWORD
-                valueFrom:
-                      secretKeyRef:
-                        name: app-secrets
-                        key: GF_SECURITY_ADMIN_PASSWORD
+              value: admin
             - name: GF_SECURITY_ADMIN_USER
-                valueFrom:
-                      secretKeyRef:
-                        name: app-secrets
-                        key: GF_SECURITY_ADMIN_USER
+              value: admin
+            - name: GF_SERVER_ROOT_URL
+              value: /grafana/
+            - name: GF_SERVER_SERVE_FROM_SUB_PATH
+              value: "true"
             - name: GF_USERS_ALLOW_SIGN_UP
               value: "false"
           image: grafana/grafana

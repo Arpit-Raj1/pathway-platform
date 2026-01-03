@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   annotations:
-    kompose.cmd: kompose convert
+    kompose.cmd: kompose convert -o k8s/ -f docker-compose-global.yml
     kompose.version: 1.36.0 (HEAD)
   labels:
     io.kompose.service: client-backend
@@ -15,15 +15,14 @@ spec:
   template:
     metadata:
       annotations:
-        kompose.cmd: kompose convert
+        kompose.cmd: kompose convert -o k8s/ -f docker-compose-global.yml
         kompose.version: 1.36.0 (HEAD)
       labels:
         io.kompose.service: client-backend
     spec:
       containers:
         - env:
-            - name: KAFKA_URL
-              value: kafka:9092
+            - name: DEVELOPER_BACKTEST_URL
             - name: PORT
               value: "4000"
             - name: REDIS_HOST_URL
@@ -31,7 +30,7 @@ spec:
           envFrom:
             - configMapRef:
                 name: env
-          image: client-backend
+          image: helix38/pathway-platform-client-backend
           name: client-backend
           ports:
             - containerPort: 4000

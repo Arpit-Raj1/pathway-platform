@@ -7,3 +7,11 @@ name = "tradekit_rs"
 version = "0.1.0"
 description = "Rust backtesting engine"
 requires-python = ">=3.8"
+dependencies = [
+    "aio-pika>=9.5.2",
+    "asyncio>=4.0.0",
+    "fastapi>=0.124.0",
+    "python-multipart>=0.0.20",
+    "redis>=6.1.1",
+    "uvicorn>=0.33.0",
+]

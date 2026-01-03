@@ -2,8 +2,8 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   annotations:
-    kompose.cmd: kompose convert
-    kompose.version: 1.34.0 (cbf2835db)
+    kompose.cmd: kompose convert -o k8s/ -f docker-compose-global.yml
+    kompose.version: 1.36.0 (HEAD)
   labels:
     io.kompose.service: kite-stream-service
   name: kite-stream-service
@@ -15,8 +15,8 @@ spec:
   template:
     metadata:
       annotations:
-        kompose.cmd: kompose convert
-        kompose.version: 1.34.0 (cbf2835db)
+        kompose.cmd: kompose convert -o k8s/ -f docker-compose-global.yml
+        kompose.version: 1.36.0 (HEAD)
       labels:
         io.kompose.service: kite-stream-service
     spec:
@@ -25,7 +25,9 @@ spec:
             - name: KAFKA_BROKER
               value: kafka:9092
             - name: KITE_ACCESS_TOKEN
+              value: ODw2CE30Ihuagv4fH3uVAMgleZ0ZZvkB
             - name: KITE_API_KEY
-          image: kite-stream-service
+              value: 6edehu8xnf0t1oog
+          image: helix38/pathway-platform-kite-stream-service
           name: kite-stream-service
       restartPolicy: Always

@@ -2,8 +2,8 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   annotations:
-    kompose.cmd: kompose convert
-    kompose.version: 1.34.0 (cbf2835db)
+    kompose.cmd: kompose convert -o k8s/ -f docker-compose-global.yml
+    kompose.version: 1.36.0 (HEAD)
   labels:
     io.kompose.service: stock-api
   name: stock-api
@@ -15,8 +15,8 @@ spec:
   template:
     metadata:
       annotations:
-        kompose.cmd: kompose convert
-        kompose.version: 1.34.0 (cbf2835db)
+        kompose.cmd: kompose convert -o k8s/ -f docker-compose-global.yml
+        kompose.version: 1.36.0 (HEAD)
       labels:
         io.kompose.service: stock-api
     spec:
@@ -26,7 +26,7 @@ spec:
               value: "1"
             - name: FLASK_ENV
               value: development
-          image: stock-api
+          image: helix38/pathway-platform-stock-api
           name: stock-api
           ports:
             - containerPort: 5001
