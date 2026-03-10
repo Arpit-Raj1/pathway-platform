@@ -37,13 +37,13 @@ Velora is an enterprise-grade market research platform designed to handle real-t
 - Real-time data enrichment and vectorization
 - AI-powered semantic search and retrieval
 
-![UI](../assets/Screenshot%202025-12-04%20162111.png)
-![UI](../assets/Screenshot%202025-12-04%20163949.png)
+![UI](./assets/ui1.png)
+![UI](./assets/ui2.png)
 
 
 ## Architecture
 
-![Architecture Flow Chart](../assets/Flow%20Chart%201.png)
+![Architecture Flow Chart](./assets/arch.png)
 
 
 ```
@@ -454,7 +454,7 @@ All services expose metrics on dedicated ports:
 
 Access at http://localhost:3010
 
-![Grafana Dashboard](../assets/Screenshot_grafana.png)
+![Grafana Dashboard](./assets/Screenshot_grafana.png)
 
 Default credentials: admin / admin
 
